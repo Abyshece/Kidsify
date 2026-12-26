@@ -4,6 +4,8 @@ Music for whatever a child is doing right now. Pick a picture (sleep, brush teet
 and the right children's songs play from YouTube. German and English, more than 1,800 songs,
 the most watched ones on YouTube first.
 
+- **Just the music:** songs start where the music starts, not with a logo or "hello, children", and stop before "subscribe",
+  wherever that place is known. Songs melt into each other for 2, 4 or 8 seconds, or not at all.
 - **Everyday helpers:** a sleep timer that gets quieter and goes dark, a two-minute tooth-brushing guide, a tidy-up clock,
   freeze dance and "dance like a frog".
 - **Hit parade:** the most watched children's songs on YouTube, in order, with their place and views.
@@ -50,6 +52,7 @@ filled in automatically; elsewhere set `NEXT_PUBLIC_SITE_URL`.
 | Moments: picture, colour, helper, season | `src/lib/moments.ts` |
 | How songs are picked | `src/lib/set-builder.ts` |
 | Two-deck player, crossfade, recovery, queue | `src/lib/player-engine.ts` |
+| The bar to move within a song, and the fade button | `src/components/song-bar.tsx` |
 | Start screen / player / helpers | `src/components/home.tsx`, `player.tsx`, `stage.tsx` |
 | Hit parade | `hits()` in `src/lib/catalog.ts`, `src/components/hit-strip.tsx` |
 | Band and drawing board, and the sounds | `src/components/playground.tsx`, `src/lib/sounds.ts` |
@@ -60,6 +63,7 @@ filled in automatically; elsewhere set `NEXT_PUBLIC_SITE_URL`.
 | Who runs the site (legal pages) | `src/lib/owner.ts` |
 | Glass | `src/lib/glass/`, `src/components/glass/` |
 | Song list you edit | `data/songs.tsv` |
+| Where the music starts and ends in a video | `data/cuts.tsv` |
 | Generated library, don't edit | `src/data/songs.json` |
 
 ## Adding songs
@@ -89,6 +93,19 @@ for this link, also on the song pages), [vidIQ](https://vidiq.com/youtube-stats/
 
 Use uploads from the artist, the label or an official children's channel, and look at the video first.
 
+## Where a song starts
+
+`data/cuts.tsv` says for each video at which second the music starts and ends (0 = the end isn't known). A video that isn't in
+the list plays from its beginning. Most of it comes from listeners who marked it on [SponsorBlock](https://sponsor.ajay.app);
+where they disagree, the mark with the most votes counts. `channel` means that all videos of a channel begin with the same
+logo (checked with samples), `watched` that somebody looked at the first seconds. Run `npm run catalog` after a change.
+
+Parents can correct a song while it plays (parents' area, "Start here from now on"). That stays on their device.
+
+**Licence:** SponsorBlock's data is [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): it must be credited
+(the song pages do that), `data/cuts.tsv` stays under the same licence, and it is **not for commercial use**. Before Kidsify
+earns money, ask SponsorBlock for permission or delete the lines marked `sponsorblock`; everything else keeps working.
+
 ## YouTube's rules for the player
 
 The video stays visible at 200×200 pixels or more, nothing covers it, and nothing plays in the background or without it.
@@ -104,18 +121,19 @@ wallpaper and the middle is a normal blur. Add `?glass` to the address to see th
 
 Bending what is behind the glass is the most expensive thing on the screen, and it is worked out again for every picture that
 changes. So: whatever moves is a layer of its own and only gets a new `transform`, the bear dances at 28 pictures a second,
-there are no live shadows, and while a song plays only the progress bar is updated (`tests/engine.mjs smooth` checks that).
+there are no live shadows, and while a song plays only its bar is updated (`tests/engine.mjs smooth` checks that).
 Devices that still manage fewer than 40 pictures a second get plain glass (`src/lib/lite.ts`).
 
 ## Tests
 
 `npm run build && npx next start -p 3210`, then `npm test` (needs Playwright). It drives the real pages with a simulated
-YouTube player: every helper, crossfades, broken videos, network loss, iPhone mode, child lock, parents' area, screen sizes,
+YouTube player: every helper, crossfades, moving within a song, starts and ends, broken videos, network loss, iPhone mode, child lock, parents' area, screen sizes,
 and that nothing contacts YouTube before a parent agrees. Name scenarios to run only those: `node tests/engine.mjs sleep`.
 
 ## Not checked yet
 
 - Songs were matched by title and channel. Nobody has watched all 1,800 videos.
+- Where no start is known, a video may still begin with a logo or a greeting.
 - YouTube's "made for kids" mark was not looked up for each video; that needs a YouTube API key.
 - Safari, Firefox and real phones: tests ran in Chromium only.
 

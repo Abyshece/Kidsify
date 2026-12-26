@@ -12,7 +12,7 @@ const BASE = process.env.BASE_URL ?? "http://localhost:3210";
 const AT_ONCE = 4;
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
 const PHONE = { width: 390, height: 844 };
-const SETTINGS = { consent: true, langs: ["en"], age: "kita", volume: 100, sleepMin: 30, tidyMin: 5 };
+const SETTINGS = { consent: true, langs: ["en"], age: "kita", volume: 100, sleepMin: 30, tidyMin: 5, fade: 4, trim: true };
 
 const ownStops = songs.filter((s) => s.moments[0] === "freeze").map((s) => s.title);
 
@@ -236,15 +236,190 @@ scenarios.trouble = async (check) => { // ---------- when YouTube makes trouble 
   return gone.ctx;
 };
 
+/** Songs in the middle of the test library that start late and end early, by YouTube ID. */
+const CUTS = Object.fromEntries(songs.flatMap((s) => Object.entries(s.cuts ?? {})));
+
+scenarios.bar = async (check) => { // ---------- moving within a song ----------
+  const { ctx, page, b, tile, status, index } = await open({ viewport: PHONE, settings: { trim: false } });
+  await tile("classics").click();
+  await status("playing");
+  const bar = page.getByRole("slider", { name: "Position in the song" });
+  await page.waitForFunction(() => document.querySelector(".seek").getAttribute("aria-disabled") === "false");
+  const box = await bar.boundingBox();
+  const x = (part) => box.x + 24 + (box.width - 48) * part;
+  const y = box.y + box.height / 2;
+  const at = () => page.evaluate(() => window.__decks.find((d) => d.st === 1 || d.vol === 100)?.getCurrentTime());
+  const playing = () => page.evaluate(() => window.__decks.find((d) => d.st === 1)?.getCurrentTime());
+  check("the bar is big enough for small fingers", box.height >= 48, `${box.height}`);
+  await page.mouse.move(x(0.05), y);
+  await page.mouse.down();
+  await page.mouse.move(x(0.3), y, { steps: 4 });
+  await page.mouse.move(x(0.6), y, { steps: 4 });
+  check("the time shows while a finger holds it", /^(0:5[89]|1:00)$/.test(await page.locator(".seek-tip").textContent()), await page.locator(".seek-tip").textContent());
+  check("the song goes on until it lets go", (await playing()) < 40);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  let p = await playing();
+  check("then it goes on from there", p > 57 && p < 64 && !(await page.locator(".seek-tip").count()), `${p}`);
+  await page.mouse.click(x(0.2), y);
+  await page.waitForTimeout(100);
+  p = await playing();
+  check("a tap on the bar works too", p > 18 && p < 24, `${p}`);
+  const v = await video(page);
+  check("the bar doesn't touch the video", v.ok, JSON.stringify(v));
+  await bar.focus();
+  await page.keyboard.press("PageUp");
+  await page.waitForTimeout(50);
+  p = await playing();
+  check("and the keyboard", p > 32 && (await index()) === 0, `${p}`);
+  await b("Pause").click();
+  await page.waitForTimeout(200);
+  await page.mouse.click(x(0.5), y);
+  await page.waitForTimeout(400);
+  check("a paused song stays paused", (await playing()) === undefined && (await page.locator(".player").getAttribute("data-status")) === "paused" && Math.abs((await at()) - 49) < 3, `${await at()}`);
+  await b("Play").click();
+  await status("playing");
+  // back again shortly before the end: the next song must not come
+  await page.mouse.click(x(0.75), y);
+  await page.waitForTimeout(300);
+  await page.mouse.click(x(0.1), y);
+  await page.waitForTimeout(2500);
+  check("moving back keeps the song", (await index()) === 0);
+  // YouTube doesn't deliver the new place
+  const thumb = page.locator(".seek-thumb");
+  const before = await playing();
+  await page.evaluate(() => (window.__stuck = true));
+  await page.mouse.click(x(0.8), y);
+  await page.waitForTimeout(1500);
+  check("it shows that the new place is still loading", (await thumb.getAttribute("data-wait")) === "true" && (await playing()) === undefined);
+  await page.waitForTimeout(4400);
+  p = await playing();
+  check("a place that doesn't load is taken back", p >= before && p < before + 14 && (await index()) === 0 && (await thumb.getAttribute("data-wait")) === "false", `${before} ${p}`);
+  await page.evaluate(() => (window.__stuck = false));
+  await page.mouse.click(x(0.99), y);
+  await page.waitForFunction(() => document.querySelector(".player").dataset.index === "1", null, { timeout: 5000 });
+  check("moving to the end brings the next song", true);
+  return ctx;
+};
+
+scenarios.cuts = async (check) => { // ---------- the music starts right away ----------
+  const known = Object.values(CUTS).filter(([from]) => from > 1).length;
+  check("many starts are known", known > 700, `${known}`);
+  const { ctx, page, b, tile, status, pass, saved, title } = await open({ viewport: PHONE, settings: { langs: ["en"] } });
+  await tile("hits").click();
+  await status("playing");
+  const loaded = () => page.evaluate(() => window.__from);
+  await page.waitForFunction(() => Object.keys(window.__from).length >= 2);
+  const from = await loaded();
+  check("songs start where the music starts", Object.entries(from).every(([id, s]) => s === (CUTS[id]?.[0] ?? 0)) && Object.values(from).some((s) => s > 1), JSON.stringify(from));
+  await page.waitForTimeout(300);
+  const held = await page.evaluate(() => window.__decks.find((d) => d.st === 2)?.getCurrentTime());
+  check("the next one waits there, too", held === Object.values(from)[1], `${held}`);
+  const shown = await page.locator(".seek").getAttribute("aria-valuenow");
+  const real = await page.evaluate(() => window.__decks.find((d) => d.st === 1).getCurrentTime());
+  check("the bar counts from there", Math.abs(real - Object.values(from)[0] - Number(shown)) < 5, `${shown} / ${real}`);
+  await b("Once more from the start").click();
+  await page.waitForTimeout(60);
+  const again = await page.evaluate(() => window.__decks.find((d) => d.st === 1).getCurrentTime());
+  check("once more: from there as well", again >= Object.values(from)[0] && again < Object.values(from)[0] + 2, `${again}`);
+  // the parents know better
+  await page.waitForTimeout(4000);
+  const song = await title();
+  await b("For parents").click();
+  await pass();
+  await b("Start here from now on").click();
+  const mark = Object.entries(await saved("starts"))[0];
+  check("parents can say where a song starts", mark[1] > 15 && (await page.getByText("Got it: this song now starts at").isVisible()), JSON.stringify(mark));
+  await page.keyboard.press("Escape");
+  await b("Back").click();
+  await tile("hits").click();
+  await status("playing");
+  check("and next time it does", (await title()) === song && (await loaded())[mark[0]] === mark[1], `${(await loaded())[mark[0]]}`);
+  await b("For parents").click();
+  await pass();
+  await b("Start here from now on").click();
+  await b("Undo").click();
+  check("undo forgets it", Object.keys(await saved("starts")).length === 0);
+  await page.getByRole("switch", { name: "Skip greetings and logos" }).click();
+  await page.keyboard.press("Escape");
+  await b("Back").click();
+  await tile("hits").click();
+  await status("playing");
+  check("the whole thing can be turned off", Object.values(await loaded())[0] === 0, JSON.stringify(await loaded()));
+  await ctx.close();
+
+  // a song whose end is known: "subscribe" is never heard
+  const s = songs.find((x) => x.lang === "en" && x.cuts?.[x.youtube[0]]?.[1] > 90 && x.cuts[x.youtube[0]][1] < 200);
+  const [, to] = s.cuts[s.youtube[0]];
+  const end = await open({ len: to + 60, settings: { fade: 0 }, path: `/en?m=${s.moments[0]}&song=${s.id}` });
+  await end.status("playing");
+  await end.page.waitForFunction(() => window.__decks.some((d) => d.st === 2)); // the next one is ready
+  await end.page.evaluate((t) => window.__decks.find((d) => d.st === 1).seekTo(t), to - 8);
+  const left = await end.page.evaluate(
+    () =>
+      new Promise((done) => {
+        const live = window.__decks.find((d) => d.st === 1);
+        let last = 0;
+        const id = setInterval(() => {
+          if (live.st === 1) return void (last = live.getCurrentTime());
+          clearInterval(id);
+          done(last);
+        }, 10);
+      }),
+  );
+  check("songs end where the music ends", Math.abs(left - to) < 2.5, `${left} / ${to}`);
+  return end.ctx;
+};
+
+scenarios.blend = async (check) => { // ---------- how songs change ----------
+  const { ctx, page, tile, status, until, saved } = await open({ viewport: PHONE, settings: { trim: false, fade: 2 } });
+  const button = page.locator(".fade-button");
+  const long = (from) =>
+    page.evaluate((from) => {
+      const both = window.__log.filter((s) => s.t > from && s.v.length === 2 && s.v.every((v) => v > 0));
+      return both.length ? both.at(-1).t - both[0].t : 0;
+    }, from);
+  await tile("classics").click();
+  await status("playing");
+  check("the button says how long", (await button.textContent()) === "Blend2 s", await button.textContent());
+  let t = await now(page);
+  await until(1);
+  await page.waitForTimeout(2600);
+  let d = await long(t);
+  check("two seconds", d > 1600 && d < 2300, `${d}`);
+  await button.click();
+  await button.click();
+  check("a tap chooses the next length", (await button.textContent()) === "Blend8 s" && (await saved("settings")).fade === 8, await button.textContent());
+  t = await now(page);
+  await until(2);
+  const began = await now(page);
+  await page.waitForTimeout(3000);
+  const middle = await page.evaluate(() => window.__log.at(-1).v);
+  check("eight seconds: after three both are heard", middle.every((v) => v > 20), middle.join());
+  await page.waitForTimeout(5600);
+  d = await long(t);
+  check("after eight only one", d > 7000 && d < 8600 && (await page.evaluate(() => window.__log.at(-1).v.filter((v) => v > 0).length)) === 1, `${d}, ${Math.round((await now(page)) - began)}`);
+  await button.click();
+  check("then it can be turned off", (await button.textContent()) === "BlendOff");
+  t = await now(page);
+  await page.keyboard.press("ArrowRight");
+  await until(3);
+  await page.waitForTimeout(600);
+  d = await long(t);
+  check("off: one song, then the other", d < 150, `${d}`);
+  return ctx;
+};
+
 scenarios.long = async (check) => { // ---------- very long videos ----------
-  const { ctx, page, tile, status, until } = await open({ len: 1200 });
+  // the songs' real ends don't fit a pretended length
+  const { ctx, page, tile, status, until } = await open({ len: 1200, settings: { trim: false } });
   await tile("classics").click();
   await status("playing");
   await page.evaluate(() => window.__decks.find((d) => d.st === 1).seekTo(352));
   await until(1, 8000);
   check("a 20 minute video ends after six", true);
   await ctx.close();
-  const night = await open({ len: 1200 });
+  const night = await open({ len: 1200, settings: { trim: false } });
   await night.tile("sleep").click();
   await night.status("playing");
   await night.page.evaluate(() => window.__decks.find((d) => d.st === 1).seekTo(352));
@@ -432,9 +607,14 @@ scenarios.smooth = async (check) => { // ---------- speed ----------
     () =>
       new Promise((done) => {
         const seen = [];
-        const watch = new MutationObserver((all) => seen.push(...all.map((m) => m.target.className?.baseVal ?? m.target.className)));
+        const watch = new MutationObserver((all) => {
+          for (const { target } of all) {
+            const el = target.nodeType === 1 ? target : target.parentElement;
+            if (!el?.closest(".song-bar")) seen.push(el?.className?.baseVal ?? el?.className);
+          }
+        });
         watch.observe(document.querySelector(".player"), { subtree: true, childList: true, attributes: true, characterData: true });
-        setTimeout(() => done(seen.filter((c) => c !== "progress" && c !== "")), 2000);
+        setTimeout(() => done(seen), 2000);
       }),
   );
   check("while a song plays only the progress bar changes", !work.length, [...new Set(work)].join());
@@ -523,7 +703,7 @@ scenarios.lock = async (check) => { // ---------- child lock ----------
   await status("playing");
   await b("Lock the buttons").click();
   const disabled = await page.locator(".dock button:disabled").count();
-  check("the lock turns all buttons off", disabled === 4 && (await page.locator(".queue").evaluate((e) => e.inert)) && !(await page.locator(".parents-button").isVisible()) && (await b("Back").isDisabled()), `${disabled}`);
+  check("the lock turns all buttons off", (await page.getByRole("slider", { name: "Position in the song" }).getAttribute("aria-disabled")) === "true" && disabled === 4 && (await page.locator(".queue").evaluate((e) => e.inert)) && !(await page.locator(".parents-button").isVisible()) && (await b("Back").isDisabled()), `${disabled}`);
   await page.keyboard.press("ArrowRight");
   await page.waitForTimeout(900);
   check("keys too", (await index()) === 0);
@@ -650,7 +830,7 @@ scenarios.iphone = async (check) => { // ---------- iPhone: one player, no volum
   check("song after song with one player", (await page.evaluate(() => window.__decks.length)) === 1);
   await b("For parents").click();
   await pass();
-  check("says why there is no volume", await page.getByText("Apple doesn’t let web pages").isVisible());
+  check("says why there is no volume and no blending", (await page.getByText("Apple doesn’t let web pages").count()) === 2 && !(await page.locator(".fade-button").count()));
   return ctx;
 };
 

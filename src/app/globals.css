@@ -1426,6 +1426,10 @@ a.row .row-text > b {
 @keyframes stop {
   from { transform: scale(0.3) rotate(-12deg); }
 }
+@keyframes wobble {
+  25% { transform: rotate(-9deg); }
+  75% { transform: rotate(9deg); }
+}
 .dance {
   display: grid;
   justify-items: center;
@@ -1508,24 +1512,130 @@ a.row .row-text > b {
 .now h1[data-long="true"] {
   font-size: clamp(27px, 7vw, 56px);
 }
+/* a new song has come in */
+.now h1 {
+  animation: rise 0.5s cubic-bezier(0.2, 1.3, 0.35, 1);
+}
 .now-artist {
   margin-top: 4px;
   color: var(--color-mute);
   font-size: 18px;
   font-weight: 650;
 }
-.progress {
-  height: 14px;
-  overflow: hidden;
-  margin-top: 16px;
-  border-radius: 99px;
-  background: var(--line);
+/* the bar of the song: its picture can be pulled along */
+.song-bar {
+  margin-top: 10px;
 }
-.progress > i {
-  display: block;
-  height: 100%;
+.seek {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 52px;
+  border-radius: 26px;
+  cursor: pointer;
+  touch-action: pan-y; /* up and down still scrolls the page */
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.seek-track {
+  position: relative;
+  width: 100%;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 99px;
+  /* dense enough that a star behind it doesn't look like a mark */
+  background: linear-gradient(var(--line), var(--line)), color-mix(in srgb, var(--ground) 80%, transparent);
+}
+.seek-track > i {
+  position: absolute;
+  inset: 0;
   border-radius: inherit;
   background: linear-gradient(90deg, #ffc23d, #ff7a5a);
+}
+.seek-track > em {
+  position: absolute;
+  inset: 0 0 0 auto;
+  background: linear-gradient(90deg, transparent, #ff7a5a80);
+}
+.seek-run {
+  position: absolute;
+  inset: 0 24px;
+  pointer-events: none;
+}
+.seek-run > div {
+  position: relative;
+  height: 100%;
+}
+.seek-thumb {
+  position: absolute;
+  top: calc(50% - 24px);
+  left: -24px;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 3px 10px #0b153033;
+  transition: scale 0.2s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+/* the new place is still on its way */
+.seek-thumb[data-wait="true"] {
+  animation: wobble 0.7s ease-in-out infinite;
+}
+.seek[data-held="true"] .seek-thumb {
+  scale: 1.3;
+}
+.seek-thumb .art {
+  width: 34px;
+  height: 34px;
+  animation: stop 0.5s cubic-bezier(0.2, 2, 0.4, 1);
+}
+.seek-tip {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 0;
+  translate: -50% 0;
+  padding: 3px 12px;
+  border-radius: 99px;
+  background: #1d2350;
+  color: #fff;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.seek-times {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  min-height: 40px;
+  padding-inline: 4px;
+  color: var(--color-mute);
+  font-size: 15px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.seek-times > span {
+  text-align: left;
+}
+.seek-times > span:last-child {
+  text-align: right;
+}
+.song-bar[data-off="true"] .seek {
+  cursor: default;
+}
+.fade-button {
+  height: 40px;
+  padding-inline: 12px 14px;
+  gap: 6px;
+  font-size: 15px;
+}
+.fade-button b {
+  min-width: 2em;
+  color: var(--ink);
+  text-align: left;
+}
+.fade-button[data-on="false"] .icon {
+  opacity: 0.45;
 }
 .now-note:not(:empty) {
   margin-top: 14px;
@@ -1696,8 +1806,8 @@ a.row .row-text > b {
 @media (min-width: 1100px) {
   .player {
     grid-template-columns: 200px minmax(0, 1fr) minmax(300px, 340px);
-    grid-template-areas: "top top top" "video stage queue" "now now queue";
-    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "top top top" "video stage queue" "now now queue" "dock dock queue";
+    grid-template-rows: auto auto auto 1fr;
     max-width: none;
   }
   .queue .upnext {
@@ -1705,6 +1815,12 @@ a.row .row-text > b {
   }
   .stage {
     grid-template-columns: minmax(0, 250px) minmax(0, 260px);
+  }
+  /* room enough for the buttons right below the bar */
+  .dock {
+    grid-area: dock;
+    position: static;
+    margin-top: 4px;
   }
   .stage .bear-tap,
   .stage[data-side="false"] .bear-tap {
@@ -1726,6 +1842,12 @@ a.row .row-text > b {
   }
   .stage[data-side="false"] {
     grid-template-columns: 1fr;
+  }
+  /* a bear alone fits beside it */
+  .player:has(.stage[data-side="false"]) {
+    grid-template-columns: 200px minmax(0, 1fr);
+    grid-template-areas: "top top" "video stage" "now now" "queue queue";
+    gap: 12px 6px;
   }
   .player-moment {
     font-size: 16px;
@@ -1828,9 +1950,11 @@ a.row .row-text > b {
   .player:not([data-corner="songs"]) .now-place {
     display: none;
   }
-  .player:not([data-corner="songs"]) .progress {
-    height: 10px;
-    margin-top: 6px;
+  .player:not([data-corner="songs"]) .song-bar {
+    margin-top: 0;
+  }
+  .player:not([data-corner="songs"]) .seek-times {
+    display: none;
   }
   .player:not([data-corner="songs"]) :is(.now-note:not(:empty), .new-sticker) {
     margin-top: 8px;

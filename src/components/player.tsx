@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { Dict } from "@/i18n";
 import { fmt, fmtViews } from "@/i18n/format";
 import type { ArtName } from "@/lib/art";
-import { ban, corner, hearts, notePlayed, settings, toggleHeart, type Corner } from "@/lib/local";
+import { ban, corner, cutOf, hearts, notePlayed, settings, startAt, toggleHeart, type Corner } from "@/lib/local";
 import { watchSpeed } from "@/lib/lite";
-import { artOf, fmtTime, momentAt, momentOf, type Lang, type MomentKey } from "@/lib/moments";
+import { artOf, momentAt, momentOf, type Lang, type MomentKey } from "@/lib/moments";
 import { nowStore } from "@/lib/now-store";
-import { enqueue, IDLE_SNAPSHOT, isIOS, NO_TIME, PlayerEngine, type DeckId, type EngineEvent, type QueueCue } from "@/lib/player-engine";
+import { enqueue, IDLE_SNAPSHOT, isIOS, PlayerEngine, type DeckId, type EngineEvent, type QueueCue } from "@/lib/player-engine";
 import type { Cue } from "@/lib/set-builder";
 import { winSticker } from "@/lib/stickers";
 import { fetchSet, type SongSet } from "./app";
@@ -20,6 +20,7 @@ import { Icon } from "./icon";
 import { Lock } from "./lock";
 import { Band, Drawing } from "./playground";
 import { SearchSheet } from "./search-sheet";
+import { SongBar } from "./song-bar";
 import { Stage } from "./stage";
 import { NewSticker } from "./sticker-book";
 
@@ -35,18 +36,6 @@ const CORNERS = [["songs", "note"], ["band", "drum"], ["draw", "palette"]] as co
 function after(moment: MomentKey): MomentKey[] {
   const now = momentAt(new Date());
   return [now === "teeth" ? "sleep" : now, "party", "feel", "surprise"].filter((m, i, all): m is MomentKey => m !== moment && all.indexOf(m) === i).slice(0, 3);
-}
-
-/** The only thing that follows the song from second to second. */
-function Progress({ engine, label }: { engine: PlayerEngine | null; label: string }) {
-  const subscribe = useCallback((fn: () => void) => engine?.subscribeTime(fn) ?? (() => {}), [engine]);
-  const { position, duration } = useSyncExternalStore(subscribe, () => engine?.time ?? NO_TIME, () => NO_TIME);
-  const part = duration ? Math.min(1, position / duration) : 0;
-  return (
-    <div className="progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} aria-valuetext={fmtTime(position)}>
-      <i style={{ transform: `translateX(${(part - 1) * 100}%)` }} />
-    </div>
-  );
 }
 
 export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang: Lang; set: SongSet; onMoment: (m: MomentKey) => void; onHome: () => void }) {
@@ -149,12 +138,14 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
       const e = await PlayerEngine.create(slot(mountA.current)!, ios ? null : slot(mountB.current), {
         single: ios,
         long: activity === "sleep",
+        cutOf,
         onEvent,
         onNeedMore: () => (made ? topUp(made) : Promise.reject(new Error("not ready"))),
       });
       made = e;
       if (!mounted.current) return e.destroy();
       e.setLimit(settings.get().volume);
+      e.setFade(settings.get().fade);
       e.setFreezeDance(freezing);
       setEngine(e);
       if (!ios) e.start(set.cues); // iOS only allows sound from a fresh tap on Play
@@ -190,6 +181,7 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
   // ---------- volume, clocks, dark screen ----------
 
   useEffect(() => engine?.setLimit(s.volume), [engine, s.volume]);
+  useEffect(() => engine?.setFade(s.fade), [engine, s.fade]);
   useEffect(() => engine?.setFreezeDance(freezing), [engine, freezing]);
 
   const total = activity === "sleep" ? s.sleepMin * 60 : activity === "teeth" ? TEETH_SEC : activity === "tidy" ? s.tidyMin * 60 : 0;
@@ -298,6 +290,15 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
         engine.playNext(enqueue(cue, true));
         say(fmt(p.added, { title: cue.title }));
       },
+      startHere: () => {
+        const video = engine.video;
+        if (video) startAt(video.id, video.at);
+        return video?.at ?? 0;
+      },
+      startFirst: () => {
+        const video = engine.video;
+        if (video) startAt(video.id, null);
+      },
       ban: () => {
         ban(now);
         engine.skip();
@@ -359,14 +360,14 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
           now && (
             <>
               {now.place && <p className="now-place">{fmt(p.place, { n: now.place })}</p>}
-              <h1 data-now className="display" data-long={now.title.length > 22}>
+              <h1 key={now.uid} data-now className="display" data-long={now.title.length > 22}>
                 {now.title}
               </h1>
               <p className="now-artist">
                 <span>{now.artist}</span>
                 {!!now.views && <span className="now-views">{fmtViews(lang, now.views)}</span>}
               </p>
-              <Progress engine={engine} label={p.position} />
+              <SongBar dict={dict} engine={engine} art={artOf(now)} disabled={locked || !started || over} fade={single ? null : s.fade} />
             </>
           )
         )}

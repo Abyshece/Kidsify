@@ -1,10 +1,13 @@
-// Two-deck YouTube player. Songs play from start to end and melt into each other.
+// Two-deck YouTube player. Songs play from where the music starts to where it ends and melt into each other.
 //
 // Deck A and deck B are two YouTube IFrame players. While one plays ("live"), the
 // other loads the next song muted, waits until YouTube reports PLAYING (so the video is
 // really buffered), pauses and goes back to the start ("ready"). Shortly before the live
-// song ends both decks crossfade over 1.5 s with an equal-power curve (sin/cos), and the
-// old deck preloads the song after that.
+// song ends both decks crossfade with an equal-power curve (sin/cos), for as long as the
+// listener likes it, and the old deck preloads the song after that.
+//
+// Many videos begin with a logo or somebody saying hello and end with "subscribe". A "cut"
+// says where the music is. All positions the outside sees are counted from there.
 //
 // The queue can change while it plays (play next, remove, other songs), so songs are
 // tracked by a "uid" that stays with them; positions in the queue are looked up when needed.
@@ -15,7 +18,7 @@
 // On iPhone/iPad web pages can't set the volume, so a single player is used and
 // songs switch with a short gap instead of a fade.
 
-import type { Cue } from "./set-builder";
+import type { Cue, Cut } from "./set-builder";
 
 type YTPlayer = {
   loadVideoById(o: { videoId: string; startSeconds?: number }): void;
@@ -92,8 +95,11 @@ const PLAYING = 1;
 const PAUSED = 2;
 const ENDED = 0;
 const RETRY_MORE_MS = 10_000;
-const FADE_MS = 1500;
-const QUICK_FADE_MS = 500;
+const FADE_SEC = 4; // unless somebody chose another one
+const FADE_PART = 1 / 4; // a fade never takes more than this part of a song
+const QUICK_FADE_MS = 900; // when somebody skips
+const LATE_FADE_MS = 1500; // when the next song wasn't loaded in time
+const HARD_CUT_MS = 1;
 const FADE_STEP_MS = 40;
 const TICK_MS = 200;
 const LOAD_TIMEOUT_MS = 20000; // in the background, while another song plays
@@ -110,6 +116,10 @@ const END_FADE_MS = 3000;
 const ASK_FOR_MORE_AT = 6; // songs left in the queue
 const LONG_SEC = 7 * 60; // longer videos fade out early, unless the set may run on (sleep)
 const LONG_PLAYS_SEC = 6 * 60;
+const CUT_MIN_SEC = 20; // less music than this between start and end: the cut can't be right
+const BACK_MS = 5000; // a jump that YouTube hasn't loaded by then is taken back
+const WAIT_MS = 700; // a song that stands still for this long is shown as loading
+const SEEK_MS = 2000; // for this long after a jump the player may still report the old position
 // freeze dance: seconds of dancing between two stops, seconds of standing still
 const DANCE_SEC = [12, 28] as const;
 const FREEZE_SEC = [3.5, 6] as const;
@@ -128,6 +138,7 @@ type Deck = {
   state: DeckState;
   uid: number; // which song it holds, 0 = none
   src: number; // which of the cue's youtube ids is loaded
+  cut: Cut; // where the music starts and ends in that video
   retried: boolean;
   refused: number; // how often YouTube said no to this song
   waited: boolean; // a tap was asked for already
@@ -151,8 +162,8 @@ export const IDLE_SNAPSHOT: EngineSnapshot = {
   status: "idle", index: -1, liveDeck: null, fading: false, deckCue: { A: -1, B: -1 }, queue: [],
 };
 /** Where the song is, in seconds. It changes all the time, so it is separate: only the progress bar follows it. */
-export type EngineTime = { position: number; duration: number };
-export const NO_TIME: EngineTime = { position: 0, duration: 0 };
+export type EngineTime = { position: number; duration: number; /** the song should play, but stands still */ waiting: boolean };
+export const NO_TIME: EngineTime = { position: 0, duration: 0, waiting: false };
 const TIME_STEP_SEC = 0.5;
 
 export type EngineEvent =
@@ -164,6 +175,8 @@ type Options = {
   single: boolean;
   /** long recordings may play to their end */
   long?: boolean;
+  /** Where the music starts and ends in a video. */
+  cutOf?: (cue: Cue, video: string) => Cut;
   onEvent: (e: EngineEvent) => void;
   /** The queue is getting short. If this fails, it is asked again a little later. */
   onNeedMore: () => Promise<void>;
@@ -200,6 +213,9 @@ export class PlayerEngine {
   private wakeLock: { release(): Promise<void> } | null = null;
   private destroyed = false;
   private limit = 100; // what the parents allow
+  private fadeSec = FADE_SEC;
+  private trip: { from: number; to: number } | null = null; // the last jump, until the song goes on from there
+  private sought: { to: number; at: number } | null = null; // a jump the player hasn't confirmed yet
   private dim = 1; // sinks towards 0 while a child falls asleep
   private freezeDance = false;
   private danced = 0; // ms of dancing since the last stop
@@ -220,7 +236,7 @@ export class PlayerEngine {
 
   private addDeck(id: DeckId, el: HTMLElement) {
     return new Promise<void>((resolve) => {
-      const deck: Deck = { id, player: null as unknown as YTPlayer, state: "empty", uid: 0, src: 0, retried: false, refused: 0, waited: false, goLive: false };
+      const deck: Deck = { id, player: null as unknown as YTPlayer, state: "empty", uid: 0, src: 0, cut: [0, 0], retried: false, refused: 0, waited: false, goLive: false };
       deck.player = new window.YT!.Player(el, {
         width: "100%",
         height: "100%",
@@ -355,7 +371,7 @@ export class PlayerEngine {
     this.wake();
     // a second tap while a song is still on its way means the one after that
     const coming = this.pending?.uid ?? Object.values(this.decks).find((d) => d.state === "loading" && d.goLive)?.uid;
-    if (!coming) return this.next(QUICK_FADE_MS);
+    if (!coming) return this.next(this.quick);
     const n = this.nextPlayable(coming);
     if (n) this.jumpTo(n);
   }
@@ -364,13 +380,34 @@ export class PlayerEngine {
   again() {
     if (!this.live) return;
     this.wake();
-    this.finishFadeNow();
-    this.liveDeck()!.player.seekTo(0, true);
-    this.lastMoved = Date.now();
-    this.emit();
+    this.seek(0);
   }
 
-  jumpTo(uid: number, fadeMs = QUICK_FADE_MS) {
+  /** Goes to this second of the music. A paused song stays paused. */
+  seek(sec: number) {
+    this.finishFadeNow();
+    const live = this.liveDeck();
+    if (!live || live.state !== "live" || this.status === "ended") return;
+    const { duration, position } = this.clock;
+    const to = Math.max(0, duration ? Math.min(sec, duration - 0.5) : sec);
+    // the song was about to end and isn't any more
+    this.pending = null;
+    this.sought = { to, at: Date.now() };
+    this.trip = { from: this.trip?.from ?? position, to };
+    live.player.seekTo(live.cut[0] + to, true);
+    this.lastMoved = Date.now();
+    this.emit();
+    this.preloadNext();
+  }
+
+  /** The video that is playing and how far it is, counted from its very beginning. */
+  get video() {
+    const live = this.liveDeck();
+    const id = live && this.cueOf(live.uid)?.youtube[live.src];
+    return id ? { id, at: live.cut[0] + this.positionOf(live) } : null;
+  }
+
+  jumpTo(uid: number, fadeMs = this.quick) {
     if (this.indexOf(uid) < 0) return;
     this.wake();
     this.finishFadeNow();
@@ -391,6 +428,11 @@ export class PlayerEngine {
   setLimit(limit: number) {
     this.limit = limit;
     this.applyVolume();
+  }
+
+  /** For how many seconds two songs overlap, 0 = not at all. No effect on iPhone and iPad. */
+  setFade(sec: number) {
+    this.fadeSec = Math.max(0, sec);
   }
 
   /** 1 = normal, towards 0 = quieter. */
@@ -488,7 +530,8 @@ export class PlayerEngine {
     } else {
       deck.player.mute();
     }
-    deck.player.loadVideoById({ videoId, startSeconds: 0 });
+    deck.cut = this.opts.cutOf?.(cue, videoId) ?? [0, 0];
+    deck.player.loadVideoById({ videoId, startSeconds: deck.cut[0] });
     this.armLoadTimer(deck);
   }
 
@@ -572,7 +615,7 @@ export class PlayerEngine {
       else {
         // preloaded: hold it at the start
         deck.player.pauseVideo();
-        deck.player.seekTo(0, true);
+        deck.player.seekTo(deck.cut[0], true);
         deck.state = "ready";
         if (this.pending && this.pending.uid === deck.uid && this.liveDeck()) {
           const { fadeMs } = this.pending;
@@ -604,6 +647,8 @@ export class PlayerEngine {
     deck.player.setVolume(this.full);
     this.live = deck.id;
     this.uid = deck.uid;
+    this.sought = null;
+    this.trip = null;
     this.setStatus("playing");
     this.opts.onEvent({ type: "play", cue: this.cueOf(this.uid)! });
     this.addSecondDeck();
@@ -632,10 +677,10 @@ export class PlayerEngine {
     }
     const idle = this.idleDeck()!;
     if (idle.state === "ready" && idle.uid === n) {
-      this.crossfade(this.liveDeck()!, idle, fadeMs || 1);
+      this.crossfade(this.liveDeck()!, idle, fadeMs);
     } else {
       // next song isn't buffered yet: keep the current one going until it is
-      this.pending = { uid: n, fadeMs: fadeMs || FADE_MS };
+      this.pending = { uid: n, fadeMs: Math.min(fadeMs, LATE_FADE_MS) };
       if (!(idle.state === "loading" && idle.uid === n)) this.load(idle, n, false);
       if (fadeMs === 0) {
         // the live video ended or broke: hand over without waiting for a fade
@@ -658,11 +703,12 @@ export class PlayerEngine {
     from.state = "live";
     this.live = to.id;
     this.uid = to.uid;
+    this.sought = null;
+    this.trip = null;
     this.setStatus("playing");
     this.opts.onEvent({ type: "play", cue: this.cueOf(this.uid)! });
 
-    const steps = Math.max(1, Math.round(fadeMs / FADE_STEP_MS));
-    let k = 0;
+    const start = performance.now(); // browsers slow timers down in the background, so the clock counts, not the steps
     const done = () => {
       clearInterval(this.fadeTimer);
       this.fadeTimer = undefined;
@@ -676,8 +722,7 @@ export class PlayerEngine {
     };
     this.fadeDone = done;
     this.fadeTimer = setInterval(() => {
-      k++;
-      const p = Math.min(1, k / steps);
+      const p = Math.min(1, (performance.now() - start) / Math.max(1, fadeMs));
       to.player.setVolume(Math.round(this.full * Math.sin((p * Math.PI) / 2)));
       from.player.setVolume(Math.round(this.full * Math.cos((p * Math.PI) / 2)));
       if (p >= 1) done();
@@ -723,26 +768,31 @@ export class PlayerEngine {
   private tick() {
     const live = this.liveDeck();
     if (!live || live.state !== "live" || this.status !== "playing") return this.emit();
-    const pos = live.player.getCurrentTime() || 0;
-    const dur = live.player.getDuration() || 0;
-    const end = this.endOf(dur);
+    const pos = this.positionOf(live);
+    const length = this.lengthOf(live);
     if (!this.fadeTimer) {
       // small fingers may have tapped the video and muted it
       if (live.player.isMuted()) live.player.unMute();
       if (live.player.getVolume() !== this.full) live.player.setVolume(this.full);
-      const lead = this.opts.single ? 0 : FADE_MS / 1000;
+      const lead = this.opts.single ? 0 : Math.min(this.fadeSec, length * FADE_PART);
       const now = Date.now();
       if (pos !== this.lastPos) {
         this.lastPos = pos;
         this.lastMoved = now;
+        if (this.trip && Math.abs(pos - this.trip.to) > 0.1) this.trip = null;
       }
-      if (dur > 0 && pos >= end - lead) this.next(this.opts.single ? 0 : FADE_MS);
-      else if (navigator.onLine && now - this.lastMoved > (live.player.getPlayerState?.() === UNSTARTED ? AD_MS : STALL_MS)) {
+      if (length > 0 && pos >= length - lead) this.next(this.opts.single ? 0 : Math.max(HARD_CUT_MS, lead * 1000));
+      else if (this.trip && now - this.lastMoved > BACK_MS) {
+        // the old place is still loaded, so the song goes on at once
+        const { from } = this.trip;
+        this.seek(from);
+        this.trip = null;
+      } else if (navigator.onLine && now - this.lastMoved > (live.player.getPlayerState?.() === UNSTARTED ? AD_MS : STALL_MS)) {
         this.lastMoved = now;
-        this.next(this.opts.single ? 0 : QUICK_FADE_MS); // stuck buffering
+        this.next(this.opts.single ? 0 : this.quick); // stuck buffering
       }
       this.danced += TICK_MS;
-      if (this.freezeDance && this.danced >= this.danceFor && pos > 4 && pos < end - 10 && !this.cueOf(this.uid)?.stops) return this.freeze();
+      if (this.freezeDance && this.danced >= this.danceFor && pos > 4 && pos < length - 10 && !this.cueOf(this.uid)?.stops) return this.freeze();
     }
     const left = this.cues.length - 1 - this.index;
     if (left <= ASK_FOR_MORE_AT && this.askedMoreAt !== this.cues.length) {
@@ -752,10 +802,27 @@ export class PlayerEngine {
     this.emit();
   }
 
-  /** Where the song goes out: just before the video does, or earlier if it is very long. */
-  private endOf(dur: number) {
-    if (dur <= 0) return Number.POSITIVE_INFINITY;
-    return !this.opts.long && dur > LONG_SEC ? LONG_PLAYS_SEC : dur - 1.5;
+  /** Seconds of music in the video, 0 while it isn't known. It ends where the cut says, or just before the video does. */
+  private lengthOf(deck: Deck) {
+    const dur = deck.player.getDuration?.() || 0;
+    if (dur <= 0) return 0;
+    const [from, to] = deck.cut;
+    const length = Math.max(1, (to > from + CUT_MIN_SEC && to < dur ? to : dur - 1.5) - from);
+    return !this.opts.long && length > LONG_SEC ? LONG_PLAYS_SEC : length;
+  }
+
+  /** How far the song is, in seconds since the music started. */
+  private positionOf(deck: Deck) {
+    const position = Math.max(0, (deck.player.getCurrentTime?.() || 0) - deck.cut[0]);
+    if (!this.sought) return position;
+    if (Math.abs(position - this.sought.to) > 2 && Date.now() - this.sought.at < SEEK_MS) return this.sought.to;
+    this.sought = null;
+    return position;
+  }
+
+  /** How long the change takes when somebody skips. */
+  private get quick() {
+    return this.fadeSec ? QUICK_FADE_MS : HARD_CUT_MS;
   }
 
   // ---------- helpers ----------
@@ -800,12 +867,12 @@ export class PlayerEngine {
 
   private emit() {
     const live = this.liveDeck();
-    const dur = live?.player.getDuration?.() || 0;
-    const position = live?.player.getCurrentTime?.() || 0;
-    const duration = dur ? Math.min(dur, this.endOf(dur)) : 0;
+    const duration = live ? this.lengthOf(live) : 0;
+    const position = live ? Math.min(this.positionOf(live), duration || Number.POSITIVE_INFINITY) : 0;
     const was = this.clock;
-    if (duration !== was.duration || Math.abs(position - was.position) >= TIME_STEP_SEC) {
-      this.clock = { position, duration };
+    const waiting = this.status === "playing" && !this.fadeTimer && live?.state === "live" && Date.now() - this.lastMoved > WAIT_MS;
+    if (duration !== was.duration || waiting !== was.waiting || Math.abs(position - was.position) >= TIME_STEP_SEC) {
+      this.clock = { position, duration, waiting };
       for (const fn of this.timeListeners) fn();
     }
     const old = this.snap;

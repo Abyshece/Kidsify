@@ -83,7 +83,15 @@ export default async function MomentSongs({ params }: PageProps<"/[lang]/songs/[
         <a className="link" href="https://kworb.net/youtube/" rel="noopener">
           kworb.net
         </a>
-        .
+        . {t.startsFrom}{" "}
+        <a className="link" href="https://sponsor.ajay.app" rel="noopener">
+          SponsorBlock
+        </a>{" "}
+        (
+        <a className="link" href="https://creativecommons.org/licenses/by-nc-sa/4.0/" rel="license noopener">
+          CC BY-NC-SA 4.0
+        </a>
+        ).
       </p>
     </div>
   );

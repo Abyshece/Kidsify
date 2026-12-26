@@ -3,7 +3,7 @@
 
 import type { AgeKey, Lang } from "./moments";
 import type { ArtName } from "./art";
-import type { Cue } from "./set-builder";
+import type { Cue, Cut } from "./set-builder";
 
 /** A value in localStorage that components can follow with useSyncExternalStore. */
 function stored<T>(name: string, empty: T, read: (x: unknown) => T) {
@@ -50,8 +50,13 @@ export type Settings = {
   /** 0 = no timer */
   sleepMin: number;
   tidyMin: number;
+  /** seconds two songs overlap, 0 = not at all */
+  fade: number;
+  /** skip greetings, logos and "subscribe" */
+  trim: boolean;
 };
-const DEFAULTS: Settings = { consent: false, langs: null, age: "kita", volume: 100, sleepMin: 30, tidyMin: 5 };
+export const FADES = [0, 2, 4, 8] as const;
+const DEFAULTS: Settings = { consent: false, langs: null, age: "kita", volume: 100, sleepMin: 30, tidyMin: 5, fade: 4, trim: true };
 const list = <T,>(x: unknown) => (Array.isArray(x) ? (x as T[]) : []);
 
 export const settings = stored<Settings>("settings", DEFAULTS, (x) => ({ ...DEFAULTS, ...(x as Partial<Settings>) }));
@@ -61,10 +66,10 @@ export const change = (by: Partial<Settings>) => settings.set({ ...settings.get(
 export const hearts = stored<Cue[]>("hearts", [], list<Cue>);
 const MAX_HEARTS = 200;
 export const isHeart = (id: string) => hearts.get().some((c) => c.id === id);
-export function toggleHeart({ id, title, artist, lang, moment, art, stops, youtube }: Cue) {
+export function toggleHeart({ id, title, artist, lang, moment, art, stops, youtube, cuts }: Cue) {
   const rest = hearts.get().filter((c) => c.id !== id);
   const on = rest.length === hearts.get().length;
-  hearts.set(on ? [{ id, title, artist, lang, moment, art, stops, youtube }, ...rest].slice(0, MAX_HEARTS) : rest);
+  hearts.set(on ? [{ id, title, artist, lang, moment, art, stops, youtube, cuts }, ...rest].slice(0, MAX_HEARTS) : rest);
   return on;
 }
 
@@ -76,6 +81,20 @@ export function ban({ id, title, artist }: Banned) {
   hearts.set(hearts.get().filter((c) => c.id !== id));
 }
 export const unban = (id: string) => never.set(never.get().filter((b) => b.id !== id));
+
+/** Where a parent said a video should start, in seconds. */
+export const starts = stored<Record<string, number>>("starts", {}, (x) => (x && typeof x === "object" ? (x as Record<string, number>) : {}));
+export function startAt(video: string, sec: number | null) {
+  const next = { ...starts.get() };
+  if (sec === null) delete next[video];
+  else next[video] = Math.round(sec * 10) / 10;
+  starts.set(next);
+}
+/** Where the music starts and ends: what a parent said counts more than what we know. */
+export function cutOf(cue: Cue, video: string): Cut {
+  const [from, to] = (settings.get().trim && cue.cuts?.[video]) || [0, 0];
+  return [starts.get()[video] ?? from, to];
+}
 
 /** Stickers in the order they were won. */
 export const stickers = stored<ArtName[]>("stickers", [], list<ArtName>);

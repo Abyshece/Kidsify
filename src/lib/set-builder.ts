@@ -4,6 +4,9 @@ import { AGES, isAge, isMoment, LANGS, momentOf, type AgeKey, type Lang, type Mo
 
 export type Wish = { moment: MomentKey; langs: Lang[]; age: AgeKey };
 
+/** Where the music starts and ends in a video, in seconds. An end of 0 = not known. */
+export type Cut = readonly [from: number, to: number];
+
 /** A song in a set, as the player needs it. */
 export type Cue = {
   id: string;
@@ -21,6 +24,8 @@ export type Cue = {
   /** it has its own stops, so the freeze dance leaves it alone */
   stops?: boolean;
   youtube: string[];
+  /** for the videos where we know it */
+  cuts?: Record<string, Cut>;
 };
 
 export const SET_SIZE = 24;
@@ -37,7 +42,7 @@ function mulberry32(seed: number) {
 }
 
 export function toCue(s: Song): Cue {
-  return { id: s.id, title: s.title, artist: s.artist, lang: s.lang, moment: s.moments[0], ...(s.art ? { art: s.art } : {}), ...(s.views ? { views: s.views } : {}), ...(s.moments[0] === "freeze" ? { stops: true } : {}), youtube: s.youtube };
+  return { id: s.id, title: s.title, artist: s.artist, lang: s.lang, moment: s.moments[0], ...(s.art ? { art: s.art } : {}), ...(s.views ? { views: s.views } : {}), ...(s.moments[0] === "freeze" ? { stops: true } : {}), youtube: s.youtube, ...(s.cuts ? { cuts: s.cuts } : {}) };
 }
 
 const suits = (s: Song, age: AgeKey) => s.age[0] <= AGES[age][1] && s.age[1] >= AGES[age][0];

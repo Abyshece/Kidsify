@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// data/songs.tsv -> src/data/songs.json, with checks. Run: npm run catalog
+// data/songs.tsv and data/cuts.tsv -> src/data/songs.json, with checks. Run: npm run catalog
 import fs from "node:fs";
 
 const MOMENTS = fs.readFileSync("src/lib/moments.ts", "utf8").match(/type SongMoment =([^;]+);/)[1].match(/"[^"]+"/g).map((s) => s.slice(1, -1));
@@ -8,6 +8,14 @@ const cols = head.split("\t");
 const slug = (s) =>
   s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+
+/** Where the music starts and ends in a video, in seconds (0 = the end isn't known). */
+const CUTS = new Map(
+  fs.readFileSync("data/cuts.tsv", "utf8").trimEnd().split("\n").filter((l) => !l.startsWith("#")).slice(1).map((l) => {
+    const [video, from, to] = l.split("\t");
+    return [video, [+from, +to]];
+  }),
+);
 
 /** The picture of a song, for children who can't read: the first word that fits the title. Otherwise it has the picture of its moment. */
 const PICTURES = [
@@ -61,7 +69,9 @@ const songs = lines.map((line, i) => {
   const n = (ids.get(id) ?? 0) + 1;
   ids.set(id, n);
   if (n > 1) id += `-${n}`;
-  return { id, title: r.title, artist: r.artist, lang: r.lang, moments, age: [from, to], energy: +r.energy, pop: +r.views ? popOf(r.lang, +r.views) : Math.round(+r.pop / 2), ...(+r.views ? { views: +r.views } : {}), ...(pictureOf(r.title) ? { art: pictureOf(r.title) } : {}), work: r.work || id, youtube, ...(r.sec ? { sec: +r.sec } : {}) };
+  const cuts = Object.fromEntries(youtube.filter((v) => CUTS.has(v)).map((v) => [v, CUTS.get(v)]));
+  for (const [v, [a, b]] of Object.entries(cuts)) if (!(a >= 0 && a < 120 && (b === 0 || b > a + 20))) no(`the cut of ${v} can't be right`);
+  return { id, title: r.title, artist: r.artist, lang: r.lang, moments, age: [from, to], energy: +r.energy, pop: +r.views ? popOf(r.lang, +r.views) : Math.round(+r.pop / 2), ...(+r.views ? { views: +r.views } : {}), ...(pictureOf(r.title) ? { art: pictureOf(r.title) } : {}), work: r.work || id, youtube, ...(Object.keys(cuts).length ? { cuts } : {}), ...(r.sec ? { sec: +r.sec } : {}) };
 });
 if (bad.length) {
   console.error(bad.join("\n"));

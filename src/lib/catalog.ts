@@ -1,5 +1,6 @@
 import songsJson from "@/data/songs.json";
 import type { ArtName } from "./art";
+import type { Cut } from "./set-builder";
 import { FEASTS, type Lang, type ListKey, type SongMoment } from "./moments";
 
 export type Song = {
@@ -14,6 +15,7 @@ export type Song = {
   views?: number; // on YouTube, for the most watched of its videos
   work: string; // the same for all recordings of one song
   youtube: string[]; // first is preferred, the rest are fallbacks
+  cuts?: Record<string, Cut>; // where the music starts and ends in a video, where we know it
   art?: ArtName; // what it is about, when the title says so; otherwise the picture of its moment
   sec?: number; // length, where we know it
 };
