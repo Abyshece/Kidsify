@@ -137,8 +137,8 @@ scenarios.playback = async (check) => { // ---------- song after song ----------
   check("next song", true);
   await page.waitForTimeout(3000);
   await b("Once more from the start").click();
-  const pos = await page.evaluate(() => Math.min(...window.__decks.filter((d) => d.st === 1).map((d) => d.getCurrentTime())));
-  check("once more from the start", pos < 3 && (await index()) === 2, `${pos.toFixed(1)} s`);
+  const pos = await page.evaluate(() => Math.min(...window.__decks.filter((d) => d.st === 1).map((d) => d.getCurrentTime() - window.__from[d.id])));
+  check("once more from the start", pos >= 0 && pos < 3 && (await index()) === 2, `${pos.toFixed(1)} s`);
   await b("Pause").click();
   await page.waitForTimeout(400);
   check("pause silences everything", (await loud()) === 0);
