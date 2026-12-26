@@ -92,6 +92,7 @@ export function isIOS() {
 
 const UNSTARTED = -1; // also while an ad runs
 const PLAYING = 1;
+const BUFFERING = 3;
 const PAUSED = 2;
 const ENDED = 0;
 const RETRY_MORE_MS = 10_000;
@@ -103,6 +104,7 @@ const HARD_CUT_MS = 1;
 const FADE_STEP_MS = 40;
 const TICK_MS = 200;
 const LOAD_TIMEOUT_MS = 20000; // in the background, while another song plays
+const HANG_MS = 8000; // YouTube sometimes never delivers a video; asked again, it comes at once
 const SILENT_TIMEOUT_MS = 8000; // nothing is playing: ask for a tap, the browser may be waiting for one
 const PATIENCE_MS = 30000; // then keep waiting, it may be an ad or slow internet
 const STALL_MS = 10000; // live video stuck buffering for this long: move on
@@ -537,7 +539,7 @@ export class PlayerEngine {
 
   private armLoadTimer(deck: Deck) {
     clearTimeout(deck.loadTimer);
-    deck.loadTimer = setTimeout(() => this.onLoadTimeout(deck), deck.goLive ? SILENT_TIMEOUT_MS : LOAD_TIMEOUT_MS);
+    deck.loadTimer = setTimeout(() => this.onLoadTimeout(deck), deck.goLive ? SILENT_TIMEOUT_MS : deck.retried ? LOAD_TIMEOUT_MS : HANG_MS);
   }
 
   /** The browser refused to start sound without a fresh tap. Wait for one instead of trying song after song. */
@@ -550,13 +552,14 @@ export class PlayerEngine {
   private onLoadTimeout(deck: Deck) {
     if (deck.state !== "loading") return;
     if (!navigator.onLine) return this.loadSource(deck); // no network: wait, don't burn through the queue
-    if (deck.goLive && !deck.waited) {
+    const hangs = !deck.goLive || deck.player.getPlayerState?.() === BUFFERING; // otherwise it may be an ad, or the browser wants a tap
+    if (hangs && !deck.retried && !deck.waited) {
+      deck.retried = true;
+      this.loadSource(deck);
+    } else if (deck.goLive && !deck.waited) {
       deck.waited = true;
       this.setStatus("blocked");
       deck.loadTimer = setTimeout(() => this.onLoadTimeout(deck), PATIENCE_MS);
-    } else if (!deck.retried && !deck.goLive) {
-      deck.retried = true;
-      this.loadSource(deck);
     } else {
       deck.src++;
       deck.retried = false;

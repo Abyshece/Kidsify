@@ -164,6 +164,19 @@ scenarios.playback = async (check) => { // ---------- song after song ----------
   return ctx;
 };
 
+scenarios.hang = async (check) => { // ---------- YouTube never delivers, until it is asked again ----------
+  const { ctx, page, tile, status, index } = await open();
+  await page.evaluate(() => (window.__hangNext = 1));
+  await tile("animals").click();
+  await status("playing", 12000);
+  check("a first song that hangs is asked for again", (await index()) === 0 && (await page.evaluate(() => Object.values(window.__asked).length)) === 1);
+  await page.evaluate(() => (window.__hangNext = 1)); // the one that waits behind it
+  await page.waitForFunction(() => window.__hangNext === 0, null, { timeout: 5000 });
+  await page.waitForTimeout(9000);
+  check("and so is the next one", (await page.evaluate(() => window.__decks.map((d) => d.st).sort().join())) === "1,2");
+  return ctx;
+};
+
 scenarios.trouble = async (check) => { // ---------- when YouTube makes trouble ----------
   const { ctx, page, tile, status, until, index } = await open();
   await tile("animals").click();

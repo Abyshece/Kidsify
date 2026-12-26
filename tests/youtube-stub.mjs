@@ -17,6 +17,7 @@ export const stub = `(() => {
       this.set(3); this.id = videoId; this.t = startSeconds; window.__from[videoId] = startSeconds; clearTimeout(this.lt); clearTimeout(this.et);
       if (window.__onLoad) window.__onLoad(this.el, videoId);
       if (window.__hang.has(videoId)) return;
+      if (window.__hangNext > 0) return void window.__hangNext--; // this time it never comes
       if (window.__needTap && !this.m) { this.lt = setTimeout(() => { this.st = -1; this.o.events.onAutoplayBlocked(); }, 100); return; }
       // like the real one: says no the first times it is asked for a video, then plays it
       const nr = (window.__asked[videoId] = (window.__asked[videoId] ?? 0) + 1);
