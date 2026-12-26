@@ -1,0 +1,774 @@
+// Two-deck YouTube player. Songs play from start to end and melt into each other.
+//
+// Deck A and deck B are two YouTube IFrame players. While one plays ("live"), the
+// other loads the next song muted, waits until YouTube reports PLAYING (so the video is
+// really buffered), pauses and goes back to the start ("ready"). Shortly before the live
+// song ends both decks crossfade over 1.5 s with an equal-power curve (sin/cos), and the
+// old deck preloads the song after that.
+//
+// The queue can change while it plays (play next, remove, other songs), so songs are
+// tracked by a "uid" that stays with them; positions in the queue are looked up when needed.
+//
+// For children there is more: a limit for the volume, a volume that sinks while they fall
+// asleep, and the freeze dance, which stops the music for a few seconds.
+//
+// On iPhone/iPad web pages can't set the volume, so a single player is used and
+// songs switch with a short gap instead of a fade.
+
+import type { Cue } from "./set-builder";
+
+type YTPlayer = {
+  loadVideoById(o: { videoId: string; startSeconds?: number }): void;
+  playVideo(): void;
+  pauseVideo(): void;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
+  mute(): void;
+  unMute(): void;
+  isMuted(): boolean;
+  setVolume(v: number): void;
+  getVolume(): number;
+  getCurrentTime(): number;
+  getDuration(): number;
+  getVideoData?(): { video_id?: string };
+  destroy(): void;
+};
+type YTNamespace = {
+  Player: new (
+    el: HTMLElement,
+    opts: {
+      width: number | string;
+      height: number | string;
+      host?: string;
+      playerVars?: Record<string, string | number>;
+      events?: {
+        onReady?: () => void;
+        onStateChange?: (e: { data: number }) => void;
+        onError?: (e: { data: number }) => void;
+        onAutoplayBlocked?: () => void;
+      };
+    },
+  ) => YTPlayer;
+};
+
+declare global {
+  interface Window {
+    YT?: YTNamespace;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let apiPromise: Promise<YTNamespace> | null = null;
+
+/** Loads the YouTube IFrame API once. Call only after the user agreed to load YouTube. */
+export function loadYouTubeApi(): Promise<YTNamespace> {
+  if (apiPromise) return apiPromise;
+  apiPromise = new Promise((resolve, reject) => {
+    if (window.YT?.Player) return resolve(window.YT);
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      resolve(window.YT!);
+    };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.async = true;
+    s.onerror = () => {
+      apiPromise = null;
+      reject(new Error("youtube_api_failed"));
+    };
+    document.head.appendChild(s);
+  });
+  return apiPromise;
+}
+
+export function isIOS() {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+const PLAYING = 1;
+const PAUSED = 2;
+const ENDED = 0;
+const RETRY_MORE_MS = 10_000;
+const FADE_MS = 1500;
+const QUICK_FADE_MS = 500;
+const FADE_STEP_MS = 40;
+const TICK_MS = 200;
+const LOAD_TIMEOUT_MS = 20000; // in the background, while another song plays
+const SILENT_TIMEOUT_MS = 8000; // nothing is playing: give up on a video sooner
+const STALL_MS = 5000; // live video stuck buffering for this long: move on
+const END_FADE_MS = 3000;
+const ASK_FOR_MORE_AT = 6; // songs left in the queue
+const LONG_SEC = 7 * 60; // longer videos fade out early, unless the set may run on (sleep)
+const LONG_PLAYS_SEC = 6 * 60;
+// freeze dance: seconds of dancing between two stops, seconds of standing still
+const DANCE_SEC = [12, 28] as const;
+const FREEZE_SEC = [3.5, 6] as const;
+const between = ([a, b]: readonly [number, number]) => a + Math.random() * (b - a);
+
+/** A song in the queue. `asked`: somebody wanted it, so it stays when the songs around it change. */
+export type QueueCue = Cue & { uid: number; asked?: boolean };
+let nextUid = 1;
+export const enqueue = (cue: Cue, asked = false): QueueCue => ({ ...cue, uid: nextUid++, ...(asked ? { asked } : {}) });
+
+export type DeckId = "A" | "B";
+type DeckState = "empty" | "loading" | "ready" | "live";
+type Deck = {
+  id: DeckId;
+  player: YTPlayer;
+  state: DeckState;
+  uid: number; // which song it holds, 0 = none
+  src: number; // which of the cue's youtube ids is loaded
+  retried: boolean;
+  goLive: boolean; // start audibly as soon as it plays (hard cut / first song)
+  loadTimer?: ReturnType<typeof setTimeout>;
+};
+
+/** blocked: the browser wants a tap before it lets a page make sound. frozen: the freeze dance stopped the music */
+export type EngineStatus = "idle" | "loading" | "blocked" | "playing" | "frozen" | "paused" | "ended";
+export type EngineSnapshot = {
+  status: EngineStatus;
+  index: number;
+  liveDeck: DeckId | null;
+  position: number;
+  duration: number;
+  fading: boolean;
+  /** position in the queue of the song each deck holds (-1 = none) */
+  deckCue: Record<DeckId, number>;
+  /** the queue; a new array whenever it changes */
+  queue: readonly QueueCue[];
+};
+export const IDLE_SNAPSHOT: EngineSnapshot = {
+  status: "idle", index: -1, liveDeck: null, position: 0, duration: 0, fading: false, deckCue: { A: -1, B: -1 }, queue: [],
+};
+
+export type EngineEvent =
+  | { type: "play"; cue: QueueCue }
+  | { type: "freeze" }
+  | { type: "unavailable"; cue: QueueCue };
+
+type Options = {
+  single: boolean;
+  /** long recordings may play to their end */
+  long?: boolean;
+  onEvent: (e: EngineEvent) => void;
+  /** The queue is getting short. If this fails, it is asked again a little later. */
+  onNeedMore: () => Promise<void>;
+};
+
+const PLAYER_VARS = {
+  controls: 0,
+  disablekb: 1,
+  fs: 0,
+  iv_load_policy: 3,
+  playsinline: 1,
+  rel: 0,
+  autoplay: 0,
+};
+
+export class PlayerEngine {
+  private decks: Partial<Record<DeckId, Deck>> = {};
+  private cues: QueueCue[] = [];
+  private failed = new Set<number>(); // uids
+  private uid = 0; // the song that is playing
+  private live: DeckId | null = null;
+  private pending: { uid: number; fadeMs: number } | null = null;
+  private fadeTimer?: ReturnType<typeof setInterval>;
+  private fadeDone?: () => void;
+  private tickTimer?: ReturnType<typeof setInterval>;
+  private status: EngineStatus = "idle";
+  private askedMoreAt = -1;
+  private lastPos = -1;
+  private lastMoved = 0;
+  private listeners = new Set<(s: EngineSnapshot) => void>();
+  private snap: EngineSnapshot = IDLE_SNAPSHOT;
+  private wakeLock: { release(): Promise<void> } | null = null;
+  private destroyed = false;
+  private limit = 100; // what the parents allow
+  private dim = 1; // sinks towards 0 while a child falls asleep
+  private freezeDance = false;
+  private danced = 0; // ms of dancing since the last stop
+  private danceFor = between(DANCE_SEC) * 1000;
+  private thaw?: ReturnType<typeof setTimeout>;
+
+  private constructor(private opts: Options) {}
+
+  static async create(elA: HTMLElement, elB: HTMLElement | null, opts: Options) {
+    const YT = await loadYouTubeApi();
+    const engine = new PlayerEngine(opts);
+    const make = (id: DeckId, el: HTMLElement) =>
+      new Promise<void>((resolve) => {
+        const deck: Deck = { id, player: null as unknown as YTPlayer, state: "empty", uid: 0, src: 0, retried: false, goLive: false };
+        deck.player = new YT.Player(el, {
+          width: "100%",
+          height: "100%",
+          host: "https://www.youtube-nocookie.com",
+          playerVars: { ...PLAYER_VARS, origin: window.location.origin },
+          events: {
+            onReady: () => resolve(),
+            onStateChange: (e) => engine.onState(deck, e.data),
+            onError: () => engine.onError(deck),
+            onAutoplayBlocked: () => engine.onBlocked(deck),
+          },
+        });
+        engine.decks[id] = deck;
+      });
+    await Promise.all([make("A", elA), ...(!opts.single && elB ? [make("B", elB)] : [])]);
+    document.addEventListener("visibilitychange", engine.onVisibility);
+    return engine;
+  }
+
+  // ---------- public API ----------
+
+  subscribe(fn: (s: EngineSnapshot) => void) {
+    this.listeners.add(fn);
+    fn(this.snap);
+    return () => this.listeners.delete(fn);
+  }
+
+  get snapshot() {
+    return this.snap;
+  }
+
+  /** Replaces the queue and starts playing at `index`. Must be called from a click. */
+  start(cues: QueueCue[], index = 0) {
+    this.cues = cues.slice();
+    this.failed.clear();
+    clearTimeout(this.thaw);
+    this.dim = 1;
+    this.askedMoreAt = -1;
+    this.pending = null;
+    this.stopFade();
+    for (const d of Object.values(this.decks)) {
+      if (!d) continue;
+      clearTimeout(d.loadTimer);
+      d.player.pauseVideo();
+      d.state = "empty";
+    }
+    this.live = null;
+    this.uid = 0;
+    this.requestWakeLock();
+    this.startTick();
+    this.load(this.decks.A!, this.cues[index].uid, true);
+  }
+
+  // ---------- changing the queue while it plays ----------
+
+  append(cues: QueueCue[]) {
+    this.setQueue([...this.cues, ...cues]);
+  }
+
+  /** Puts a song right after the current one, behind other wishes that are already waiting. */
+  playNext(cue: QueueCue) {
+    let at = this.index + 1;
+    while (this.cues[at]?.asked) at++;
+    this.setQueue(this.cues.toSpliced(at, 0, cue));
+    if (this.status !== "ended") return;
+    // the set was over: carry on with this one
+    for (const d of Object.values(this.decks)) if (d) d.state = "empty";
+    this.live = null;
+    this.load(this.decks.A!, cue.uid, true);
+  }
+
+  remove(uid: number) {
+    if (uid === this.uid) return;
+    this.setQueue(this.cues.filter((c) => c.uid !== uid));
+  }
+
+  /** New songs from here on. What is playing and what somebody asked for stays. */
+  replaceUpcoming(cues: QueueCue[]) {
+    const kept = this.cues.slice(this.index + 1).filter((c) => c.asked);
+    this.setQueue([...this.cues.slice(0, this.index + 1), ...kept, ...cues]);
+  }
+
+  private setQueue(cues: QueueCue[]) {
+    this.cues = cues;
+    if (this.pending && this.indexOf(this.pending.uid) < 0) this.pending = null;
+    if (this.status !== "ended") this.preloadNext();
+    this.emit();
+  }
+
+  togglePause() {
+    const live = this.liveDeck();
+    if (this.status === "blocked") {
+      const d = Object.values(this.decks).find((x) => x?.goLive) ?? this.decks.A!;
+      this.setStatus("loading");
+      this.armLoadTimer(d);
+      d.player.playVideo();
+      return;
+    }
+    if (!live) return;
+    if (this.status === "paused" || this.status === "frozen") {
+      this.unfreeze();
+      live.player.playVideo();
+      this.setStatus("playing");
+      this.requestWakeLock();
+    } else if (this.status === "playing") {
+      this.finishFadeNow();
+      this.liveDeck()?.player.pauseVideo();
+      this.setStatus("paused");
+    }
+  }
+
+  skip() {
+    this.wake();
+    this.next(QUICK_FADE_MS);
+  }
+
+  /** The same song once more, from the start. */
+  again() {
+    if (!this.live) return;
+    this.wake();
+    this.finishFadeNow();
+    this.liveDeck()!.player.seekTo(0, true);
+    this.lastMoved = Date.now();
+    this.emit();
+  }
+
+  jumpTo(uid: number, fadeMs = QUICK_FADE_MS) {
+    if (this.indexOf(uid) < 0) return;
+    this.wake();
+    this.finishFadeNow();
+    if (this.opts.single || !this.live) {
+      this.load(this.decks.A!, uid, true);
+      return;
+    }
+    const idle = this.idleDeck()!;
+    if (idle.state === "ready" && idle.uid === uid) {
+      this.crossfade(this.liveDeck()!, idle, fadeMs);
+    } else {
+      this.pending = { uid, fadeMs };
+      this.load(idle, uid, false);
+    }
+  }
+
+  /** The loudest the music may get, 0–100. No effect on iPhone and iPad. */
+  setLimit(limit: number) {
+    this.limit = limit;
+    this.applyVolume();
+  }
+
+  /** 1 = normal, towards 0 = quieter. */
+  setDim(dim: number) {
+    this.dim = Math.max(0, Math.min(1, dim));
+    this.applyVolume();
+  }
+
+  /** Stops the music now and then, for a few seconds. */
+  setFreezeDance(on: boolean) {
+    this.freezeDance = on;
+    this.danced = 0;
+    if (!on && this.status === "frozen") this.togglePause();
+  }
+
+  /** Fades out and ends the set. */
+  finish(fadeMs = END_FADE_MS) {
+    this.wake();
+    this.finishFadeNow();
+    this.endSet(fadeMs);
+  }
+
+  destroy() {
+    this.destroyed = true;
+    clearInterval(this.tickTimer);
+    clearTimeout(this.thaw);
+    this.stopFade();
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    for (const d of Object.values(this.decks)) {
+      if (!d) continue;
+      clearTimeout(d.loadTimer);
+      try {
+        d.player.destroy();
+      } catch {}
+    }
+    this.releaseWakeLock();
+    this.listeners.clear();
+  }
+
+  // ---------- volume and freeze dance ----------
+
+  /** The volume a song plays at when nothing is fading. */
+  private get full() {
+    return Math.round(this.limit * this.dim);
+  }
+
+  private applyVolume() {
+    if (!this.fadeTimer && this.status !== "loading") this.liveDeck()?.player.setVolume(this.full);
+  }
+
+  private freeze() {
+    this.liveDeck()?.player.pauseVideo();
+    this.setStatus("frozen");
+    this.opts.onEvent({ type: "freeze" });
+    this.thaw = setTimeout(() => this.status === "frozen" && this.togglePause(), between(FREEZE_SEC) * 1000);
+  }
+
+  private unfreeze() {
+    clearTimeout(this.thaw);
+    this.danced = 0;
+    this.danceFor = between(DANCE_SEC) * 1000;
+  }
+
+  /** Makes sure the live song runs before something else happens to it. */
+  private wake() {
+    if (this.status !== "paused" && this.status !== "frozen") return;
+    this.unfreeze();
+    this.liveDeck()?.player.playVideo();
+    this.status = "playing";
+  }
+
+  // ---------- loading ----------
+
+  private load(deck: Deck, uid: number, goLive: boolean) {
+    clearTimeout(deck.loadTimer);
+    deck.uid = uid;
+    deck.src = 0;
+    deck.retried = false;
+    deck.goLive = goLive;
+    deck.state = "loading";
+    if (goLive) this.setStatus("loading");
+    this.loadSource(deck);
+  }
+
+  private loadSource(deck: Deck) {
+    const cue = this.cueOf(deck.uid);
+    const videoId = cue?.youtube[deck.src];
+    if (!cue || !videoId) return this.unavailable(deck);
+    if (deck.goLive) {
+      deck.player.unMute();
+      deck.player.setVolume(0);
+    } else {
+      deck.player.mute();
+    }
+    deck.player.loadVideoById({ videoId, startSeconds: 0 });
+    this.armLoadTimer(deck);
+  }
+
+  private armLoadTimer(deck: Deck) {
+    clearTimeout(deck.loadTimer);
+    deck.loadTimer = setTimeout(() => this.onLoadTimeout(deck), deck.goLive ? SILENT_TIMEOUT_MS : LOAD_TIMEOUT_MS);
+  }
+
+  /** The browser refused to start sound without a fresh tap. Wait for one instead of trying song after song. */
+  private onBlocked(deck: Deck) {
+    if (this.destroyed || deck.state !== "loading" || !deck.goLive) return;
+    clearTimeout(deck.loadTimer);
+    this.setStatus("blocked");
+  }
+
+  private onLoadTimeout(deck: Deck) {
+    if (deck.state !== "loading") return;
+    if (!navigator.onLine) return this.loadSource(deck); // no network: wait, don't burn through the queue
+    if (!deck.retried && !deck.goLive) {
+      deck.retried = true;
+      this.loadSource(deck);
+    } else {
+      deck.src++;
+      deck.retried = false;
+      this.loadSource(deck);
+    }
+  }
+
+  private onError(deck: Deck) {
+    if (this.destroyed) return;
+    if (deck.state === "live") {
+      // a live video broke mid-song: move on
+      this.next(0);
+      return;
+    }
+    clearTimeout(deck.loadTimer);
+    deck.src++; // 2, 5, 100, 101, 150: this video won't play here; try the next source
+    deck.retried = false;
+    this.loadSource(deck);
+  }
+
+  private unavailable(deck: Deck) {
+    clearTimeout(deck.loadTimer);
+    const cue = this.cueOf(deck.uid);
+    if (cue) this.opts.onEvent({ type: "unavailable", cue });
+    this.failed.add(deck.uid);
+    const next = this.nextPlayable(deck.uid);
+    deck.state = "empty";
+    if (!next) {
+      if (!this.liveDeck()) this.endSet();
+      return;
+    }
+    if (this.pending && this.pending.uid === deck.uid) this.pending.uid = next;
+    this.load(deck, next, deck.goLive);
+  }
+
+  private onState(deck: Deck, state: number) {
+    if (this.destroyed) return;
+    if (state === PLAYING && deck.state === "loading") {
+      const planned = this.cueOf(deck.uid);
+      if (!planned) return this.unavailable(deck); // it was taken off the list while it loaded
+      // the queue may have changed while this deck was loading: ignore news about the previous video
+      const video = deck.player.getVideoData?.().video_id;
+      if (video && video !== planned.youtube[deck.src]) return;
+      clearTimeout(deck.loadTimer);
+      if (deck.goLive) this.goLive(deck);
+      else {
+        // preloaded: hold it at the start
+        deck.player.pauseVideo();
+        deck.player.seekTo(0, true);
+        deck.state = "ready";
+        if (this.pending && this.pending.uid === deck.uid && this.liveDeck()) {
+          const { fadeMs } = this.pending;
+          this.pending = null;
+          this.crossfade(this.liveDeck()!, deck, fadeMs);
+        }
+      }
+    } else if (deck.state !== "live" || deck.id !== this.live || this.fadeTimer) {
+      return;
+    } else if (state === ENDED) {
+      this.next(0);
+    } else if (state === PAUSED && this.status === "playing") {
+      this.setStatus("paused"); // somebody tapped the video itself
+    } else if (state === PLAYING && (this.status === "paused" || this.status === "frozen")) {
+      this.unfreeze();
+      this.setStatus("playing");
+    }
+  }
+
+  private goLive(deck: Deck) {
+    const prev = this.liveDeck();
+    if (prev && prev !== deck) {
+      prev.player.pauseVideo();
+      prev.state = "empty";
+    }
+    deck.goLive = false;
+    deck.state = "live";
+    deck.player.unMute();
+    deck.player.setVolume(this.full);
+    this.live = deck.id;
+    this.uid = deck.uid;
+    this.setStatus("playing");
+    this.opts.onEvent({ type: "play", cue: this.cueOf(this.uid)! });
+    this.preloadNext();
+  }
+
+  private preloadNext() {
+    if (this.opts.single || !this.live) return;
+    const idle = this.idleDeck();
+    // busy with a switch already; this runs again once it is done
+    if (!idle || this.fadeTimer || this.pending || idle.goLive) return;
+    const n = this.nextPlayable(this.uid);
+    if (!n || (idle.uid === n && (idle.state === "ready" || idle.state === "loading"))) return;
+    this.load(idle, n, false);
+  }
+
+  // ---------- transitions ----------
+
+  private next(fadeMs: number) {
+    this.finishFadeNow();
+    const n = this.nextPlayable(this.uid);
+    if (!n) return this.endSet();
+    if (this.opts.single) {
+      this.load(this.decks.A!, n, true);
+      return;
+    }
+    const idle = this.idleDeck()!;
+    if (idle.state === "ready" && idle.uid === n) {
+      this.crossfade(this.liveDeck()!, idle, fadeMs || 1);
+    } else {
+      // next song isn't buffered yet: keep the current one going until it is
+      this.pending = { uid: n, fadeMs: fadeMs || FADE_MS };
+      if (!(idle.state === "loading" && idle.uid === n)) this.load(idle, n, false);
+      if (fadeMs === 0) {
+        // the live video ended or broke: hand over without waiting for a fade
+        this.pending = null;
+        if (idle.state === "loading" && idle.uid === n) {
+          idle.goLive = true; // already on its way, start audibly as soon as it plays
+          this.armLoadTimer(idle);
+          this.setStatus("loading");
+        } else this.load(idle, n, true);
+      }
+    }
+  }
+
+  private crossfade(from: Deck, to: Deck, fadeMs: number) {
+    this.stopFade();
+    to.player.setVolume(0);
+    to.player.unMute();
+    to.player.playVideo();
+    to.state = "live";
+    from.state = "live";
+    this.live = to.id;
+    this.uid = to.uid;
+    this.setStatus("playing");
+    this.opts.onEvent({ type: "play", cue: this.cueOf(this.uid)! });
+
+    const steps = Math.max(1, Math.round(fadeMs / FADE_STEP_MS));
+    let k = 0;
+    const done = () => {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = undefined;
+      this.fadeDone = undefined;
+      to.player.setVolume(this.full);
+      from.player.pauseVideo();
+      from.player.mute();
+      from.state = "empty";
+      this.emit();
+      this.preloadNext();
+    };
+    this.fadeDone = done;
+    this.fadeTimer = setInterval(() => {
+      k++;
+      const p = Math.min(1, k / steps);
+      to.player.setVolume(Math.round(this.full * Math.sin((p * Math.PI) / 2)));
+      from.player.setVolume(Math.round(this.full * Math.cos((p * Math.PI) / 2)));
+      if (p >= 1) done();
+    }, FADE_STEP_MS);
+    this.emit();
+  }
+
+  private finishFadeNow() {
+    this.fadeDone?.();
+  }
+
+  private stopFade() {
+    clearInterval(this.fadeTimer);
+    this.fadeTimer = undefined;
+    this.fadeDone = undefined;
+  }
+
+  private endSet(fadeMs = END_FADE_MS) {
+    const live = this.liveDeck();
+    if (!live) return this.setStatus("ended");
+    const steps = fadeMs / FADE_STEP_MS;
+    let k = 0;
+    this.stopFade();
+    this.fadeTimer = setInterval(() => {
+      k++;
+      live.player.setVolume(Math.round(this.full * (1 - k / steps)));
+      if (k >= steps) {
+        this.stopFade();
+        live.player.pauseVideo();
+        this.setStatus("ended");
+        this.releaseWakeLock();
+      }
+    }, FADE_STEP_MS);
+  }
+
+  // ---------- clock ----------
+
+  private startTick() {
+    clearInterval(this.tickTimer);
+    this.tickTimer = setInterval(() => this.tick(), TICK_MS);
+  }
+
+  private tick() {
+    const live = this.liveDeck();
+    if (!live || live.state !== "live" || this.status !== "playing") return this.emit();
+    const pos = live.player.getCurrentTime() || 0;
+    const dur = live.player.getDuration() || 0;
+    const end = this.endOf(dur);
+    if (!this.fadeTimer) {
+      // small fingers may have tapped the video and muted it
+      if (live.player.isMuted()) live.player.unMute();
+      if (live.player.getVolume() !== this.full) live.player.setVolume(this.full);
+      const lead = this.opts.single ? 0 : FADE_MS / 1000;
+      const now = Date.now();
+      if (pos !== this.lastPos) {
+        this.lastPos = pos;
+        this.lastMoved = now;
+      }
+      if (dur > 0 && pos >= end - lead) this.next(this.opts.single ? 0 : FADE_MS);
+      else if (navigator.onLine && now - this.lastMoved > STALL_MS) {
+        this.lastMoved = now;
+        this.next(this.opts.single ? 0 : QUICK_FADE_MS); // stuck buffering
+      }
+      this.danced += TICK_MS;
+      if (this.freezeDance && this.danced >= this.danceFor && pos > 4 && pos < end - 10 && !this.cueOf(this.uid)?.stops) return this.freeze();
+    }
+    const left = this.cues.length - 1 - this.index;
+    if (left <= ASK_FOR_MORE_AT && this.askedMoreAt !== this.cues.length) {
+      this.askedMoreAt = this.cues.length;
+      this.opts.onNeedMore().catch(() => setTimeout(() => (this.askedMoreAt = -1), RETRY_MORE_MS));
+    }
+    this.emit();
+  }
+
+  /** Where the song goes out: just before the video does, or earlier if it is very long. */
+  private endOf(dur: number) {
+    if (dur <= 0) return Number.POSITIVE_INFINITY;
+    return !this.opts.long && dur > LONG_SEC ? LONG_PLAYS_SEC : dur - 1.5;
+  }
+
+  // ---------- helpers ----------
+
+  private liveDeck() {
+    return this.live ? this.decks[this.live] : undefined;
+  }
+
+  private idleDeck() {
+    if (this.opts.single) return undefined;
+    return this.live === "A" ? this.decks.B : this.decks.A;
+  }
+
+  private get index() {
+    return this.uid ? this.indexOf(this.uid) : -1;
+  }
+
+  private indexOf(uid: number) {
+    return this.cues.findIndex((c) => c.uid === uid);
+  }
+
+  private cueOf(uid: number) {
+    return this.cues.find((c) => c.uid === uid);
+  }
+
+  private heldCue(id: DeckId) {
+    const d = this.decks[id];
+    return d && d.state !== "empty" ? this.indexOf(d.uid) : -1;
+  }
+
+  /** uid of the next song after `uid` that hasn't failed, 0 if there is none */
+  private nextPlayable(uid: number) {
+    const at = this.indexOf(uid);
+    return this.cues.slice((at < 0 ? this.index : at) + 1).find((c) => !this.failed.has(c.uid))?.uid ?? 0;
+  }
+
+  private setStatus(s: EngineStatus) {
+    this.status = s;
+    this.lastMoved = Date.now();
+    this.emit();
+  }
+
+  private emit() {
+    const live = this.liveDeck();
+    const dur = live?.player.getDuration?.() || 0;
+    this.snap = {
+      status: this.status,
+      index: this.index,
+      liveDeck: this.live,
+      position: live?.player.getCurrentTime?.() || 0,
+      duration: dur ? Math.min(dur, this.endOf(dur)) : 0,
+      fading: !!this.fadeTimer,
+      deckCue: { A: this.heldCue("A"), B: this.heldCue("B") },
+      queue: this.cues,
+    };
+    for (const fn of this.listeners) fn(this.snap);
+  }
+
+  private onVisibility = () => {
+    if (document.visibilityState === "visible" && this.status === "playing") this.requestWakeLock();
+  };
+
+  private async requestWakeLock() {
+    try {
+      const nav = navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } };
+      if (nav.wakeLock && !this.wakeLock) {
+        this.wakeLock = await nav.wakeLock.request("screen");
+        (this.wakeLock as unknown as EventTarget).addEventListener?.("release", () => (this.wakeLock = null));
+      }
+    } catch {
+      // not supported or not allowed (e.g. battery saver); music still plays
+    }
+  }
+
+  private releaseWakeLock() {
+    this.wakeLock?.release().catch(() => {});
+    this.wakeLock = null;
+  }
+}
