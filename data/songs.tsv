@@ -9,7 +9,7 @@ de	Bester Sommer	Bibi & Tina	9hadIWdMyRs	movie,party	5-9	7	66	bestersommer		5546
 de	Feuer, Feuer	Bibi & Tina	cYrW_j8CvM8	movie,party	5-9	7	66	feuerfeuer		4135642
 de	Funky Monkey	Bibi & Tina	9ziEWpl1JQE	movie,party,animals	5-9	7	66	funkymonkey		2097253
 de	Mädchen Aus Paris	Bibi & Tina	OJnQ9zHhnLc	movie,party	5-9	7	66	madchenausparis		696525
-de	Mädchen Gegen Jungs	Bibi & Tina	2-DltGEXVjk	movie,party	5-9	7	95	madchengegenjungs		41558732
+de	Mädchen Gegen Jungs	Bibi & Tina	Nfpaah_Mlf8,2-DltGEXVjk	movie,party	5-9	7	95	madchengegenjungs		55120250
 de	No Risk, No Fun	Bibi & Tina	e1vidovOC34	movie,party	5-9	7	66	norisknofun		23833883
 de	Susanne	Bibi & Tina	S5WGSj3qerg	movie,party	5-9	7	66	susanne		271874
 de	Bibi-Blocksberg-Lied	Bibi Blocksberg	dtkbcn3LCf0	movie	2-9	6	44	bibiblocksberg		2140951
@@ -174,7 +174,7 @@ de	Weißt Du wieviel Sternlein stehen	Glasperlenspiel	tNQp7KFkfEk	sleep,classics
 de	Guten Morgen Lied	Goldige Freunde	siKlEcTizOM	wake	0-7	5	36	gutenmorgen		25753
 de	Polonäse Blankenese	Gottlieb Wendehals	DBsVoFYpRnM	party,move,car	3-9	8	69	polonaseblankenese	252	8900
 de	Grusel-Hit	GroßstadtEngel	AJvjj4JOW00	halloween	2-9	6	36	gruselhit		25983
-de	Ich bin dein Gummibär	Gummibär	Q0ZOVia5T5I	party,animals,car	1-9	8	95	ichbindeingummibar		32599722
+de	Ich bin dein Gummibär	Gummibär	BLTWTKpP7g0,Q0ZOVia5T5I	party,animals,car	1-9	8	95	ichbindeingummibar		68711511
 de	Die Sendung mit der Maus	Hans Posegga	wvLgDOvuWrA	movie,wake	1-9	5	78	sendungmitdermaus		254099
 de	Aufsteh'n Lied	Hans und Helga	DA0tekDBgzk	wake	0-7	5	36	aufstehnlied		0
 de	Atemlos durch die Nacht	Helene Fischer	haECT-SerHk	party	6-9	8	92	atemlosdurchdienacht	220	127163025
@@ -506,6 +506,7 @@ de	ABC, die Katze lief im Schnee	Sing mit mir	SPsbAzNjke4	xmas,animals	2-6	4	50	
 de	Alle Jahre wieder	Sing mit mir	jVZ9gK5jkmc	xmas	0-9	2	50	allejahrewieder		5453678
 de	Alle Leut	Sing mit mir	Bs6dAO9ffHw	wake	0-7	5	50	alleleut		6041257
 de	Alle meine Entchen	Sing mit mir	NN8_R44Ig0g	classics	0-7	5	56	allemeineentchen		39142522
+de	Alle Vögel sind schon da	Sing mit mir	VnrtKbZhiqw	out,classics,animals	0-9	4	50	allevogelsindschonda		21344720
 de	Am Weihnachtsbaum die Lichter brennen	Sing mit mir	5EjMoQsUzHU	xmas	0-9	4	50	amweihnachtsbaumlichterbrennen		931089
 de	Aramsamsam	Sing mit mir	ZAdn-V1xtJ4	move,classics	0-9	7	56	aram		38689749
 de	Auf der grünen Wiese steht ein Karussell	Sing mit mir	hfiWaOSYAXc	out	0-9	5	50	aufgrunenwiesestehteinkarussell		10092255
@@ -578,6 +579,7 @@ de	Himpelchen und Pimpelchen	Sing mit mir	CfC9NgOb-oM	move,classics	0-9	7	56	him
 de	Hopp, hopp, hopp, Pferdchen lauf Galopp	Sing mit mir	Nn7S-9HcX_U	animals,classics	0-9	5	56	hopphopphopppferdchenlaufgalopp		9237112
 de	Hoppe, hoppe Reiter	Sing mit mir	4ikCcVH_sic	classics	0-7	5	56	hoppehoppereiter		20692709
 de	Hurra, der Herbst ist da	Sing mit mir	vLkPxHeirI4	lantern	0-9	3	50	hurraherbstistda		388477
+de	Hände waschen	Sing mit mir	CFLT4Q_i7Hg	bath,potty	0-7	4	50	haendewaschen		39496695
 de	Hänschen klein	Sing mit mir	estWuexvkqs	classics	0-7	5	56	hanschenklein		10368105
 de	Hänsel und Gretel	Sing mit mir	FgpN2xDgQhE	move,classics	0-9	7	56	hanselundgretel		27653209
 de	Häschen in der Grube	Sing mit mir	vumwSiNd1c0	easter,classics	0-9	5	56	hascheningrube		20017967
@@ -742,11 +744,12 @@ en	Alphabet Superheroes	Bounce Patrol	pqbpltJd8ec	learn,move	2-6	5	52	alphabetsu
 en	Alphabet Transport	Bounce Patrol	zWss7p8DjVU	wheels,learn,car	2-6	6	52	alphabettransport		89382054
 en	Animal Phonics Song	Bounce Patrol	AEKIV5JG3HQ	learn,animals	2-6	5	52	animalphonics		19118539
 en	Animal Workout	Bounce Patrol	0lGrQNNNNic	move,animals	0-9	7	52	animalworkout		6935283
-en	Ants Go Marching	Bounce Patrol	jSCtCgPphL4	animals	0-9	5	52	antsgomarching		23028958
+en	Ants Go Marching	Bounce Patrol	X9LEPmdCQCA,jSCtCgPphL4	animals	0-9	5	52	antsgomarching		432673912
 en	Astronauts	Bounce Patrol	HSYaEBcl8xI	wheels,learn,car	0-9	6	52	astronauts		7775848
 en	Baby Shark	Bounce Patrol	j8z7UjET1Is,mDrGa0RN-90	party,animals	1-9	8	52	baby-shark		2810572088
 en	Baby Shark & Her Ocean Friends	Bounce Patrol	wmW5rneQXUs	animals,feel,out	0-9	5	52	babysharkheroceanfriends		3038514
 en	Baby Shark Birthday Party	Bounce Patrol	fRzs1gd0_Ks	birthday,party,animals	0-9	7	52	babysharkbirthdayparty		51431355
+en	Baby Shark Finger Family	Bounce Patrol	fefxdZANHSY	animals,learn	1-7	5	50	babysharkfinger		914180387
 en	Baby Song	Bounce Patrol	6xxp5dQe5sU	feel	0-9	4	52	babysong		126507873
 en	Boogie Woogie Monsters	Bounce Patrol	gcb6wPXBOs4	halloween,party	2-9	7	52	boogiewoogiemonsters		2055649
 en	Bop-Bop	Bounce Patrol	2MYdNqqD_Sc	move	0-9	7	52	bopbop		2918801
@@ -933,6 +936,7 @@ en	DuckTales Theme	DuckTales	OikZk3BU82w,CTWH4t40zoc	movie	3-9	7	66	ducktales		1
 en	September	Earth, Wind & Fire	Gs069dndIYk	party,car	3-9	8	69	september	215	921928186
 en	Blue (Da Ba Dee)	Eiffel 65	68ugkg9RePc	party,car	3-9	8	89	blue	219	392287876
 en	Mr. Blue Sky	Electric Light Orchestra	aQUlA8Hcv4s	party,out,car	3-9	8	85	mrbluesky	302	86300710
+en	Clean Up Song	ELF Learning	oY-H2WGThc8	tidy	1-7	6	50	cleanup		163437384
 en	You Are My Sunshine	Elizabeth Mitchell	921IZ-tEo78	classics,car	0-7	5	72	youaremysunshine	168	2755802
 en	Can You Feel the Love Tonight	Elton John	KjgWWjkNbhU,usVrXFJa0zI	movie,feel	3-9	3	82	canyoufeelthelove		67719553
 en	Crocodile Rock	Elton John	75r0nQu-hMs	party,animals	4-9	8	70	crocodilerock	235	56735441
@@ -967,7 +971,7 @@ en	Open Shut Them	Finny The Shark	Lb1_1EO4sKQ	move,classics	0-9	7	48	openshutthe
 en	Santa Shark	Finny The Shark	PDD8M54JF_Y	xmas,animals	0-9	4	42	santashark		20939801
 en	Shelly the Snail	Finny The Shark	u7k_Oxxjn18	animals	0-9	5	42	shellysnail		17385094
 en	Take Me Out to the Ball Game	Finny The Shark	X_qdHtghjf8	classics	0-7	5	48	takemeouttoballgame		11322800
-en	The Alphabet Song	Finny The Shark	ccEpTTZW34g	learn	2-6	5	50	abc		214910000
+en	The Alphabet Song	Finny The Shark	ccEpTTZW34g	learn	2-6	5	50	abc		214917014
 en	The Baby in the Bath	Finny The Shark	x7vH_MJQ5FY	bath	0-7	5	42	babyinbath		26234452
 en	The Clam in the Sand	Finny The Shark	Yq0fOD5M5fA	animals	0-9	5	42	claminsand		3726193
 en	The Crabs Go Crawling	Finny The Shark	W6G43W5DWhM	animals	0-9	5	42	crabsgocrawling		44784968
@@ -998,6 +1002,7 @@ en	Nuki Nuki (The Nuki Song)	Gummibär	xd12hR68sWM	party,silly,car	1-8	8	50	nuki
 en	The Gummy Bear Song	Gummibär	astISOttCQ0	party,animals,car	1-9	8	95	gummybear		4059999999
 en	The Hampsterdance Song	Hampton the Hampster	H9K8-3PHZOU,zQwzDr3h0Wg	party,silly,animals	2-9	9	80	hampsterdance		60618727
 en	The Best of Both Worlds	Hannah Montana	uVjRe8QXFHY	movie,party	5-9	8	76	bestofbothworlds		33649084
+en	Alphabet Song	Have Fun Teaching	36IBDpTRVNE	learn	2-7	6	50	alphabethft		402810584
 en	We're All in This Together	High School Musical	DykVJl6wr_4,Bz73c8rz4QA	movie,party	5-9	8	78	allinthistogether		85032294
 en	Balloon Finger Family	HooplaKidz	5WSjNG3igu4	learn,silly	0-5	5	50	fingerfamily		283350000
 en	Five Skeletons Dancing on the Bus	HooplaKidz	NBXeqPfqutA	halloween,wheels	1-7	6	50	fiveskeletons		193590000
@@ -1121,7 +1126,7 @@ en	Sing a Song of Sixpence	Little Baby Bum	26yFO5lnkgU	classics,car	0-5	5	64	sin
 en	Ten Little Buses	Little Baby Bum	HHCQsk0TZmk	wheels,learn,car	0-5	5	50	tenlittlebuses		1550000000
 en	Wheels on the Bus	Little Baby Bum	8vrQA-DTp0g	wheels,classics,car	0-5	6	50	wheels-on-the-bus		1310000000
 en	Five Little Ducks	LooLoo Kids	-ccCPcujnys	animals,learn,classics	0-6	5	50	five-little-ducks		1650000000
-en	Johny Johny Yes Papa	LooLoo Kids	F4tHL8reNCs,a0Yx8Jea9nE	feel,silly,classics	0-5	4	76	johny	94	7280000000
+en	Johny Johny Yes Papa	LooLoo Kids	F4tHL8reNCs,a0Yx8Jea9nE	feel,silly,classics	0-5	4	76	johny	94	7280364037
 en	Wheels on the Bus	LooLoo Kids	6X3A-Qe4lPg	wheels,classics,car	0-6	6	50	wheels-on-the-bus		1070000000
 en	Macarena	Los del Río	zWaymcVmJ-A	party,move	4-9	7	70	macarena	223	495348520
 en	What a Wonderful World	Louis Armstrong	rBrd_3VMC3c	sleep,feel	0-9	2	92	wonderfulworld		57290000
@@ -1133,7 +1138,7 @@ en	Better When I'm Dancin'	Meghan Trainor	pkCyfBibIbI,4n8vS2wv01Y	party,move,mov
 en	Beat It	Michael Jackson	oRdxUFDoQe0	party	6-9	8	50	beatit		1566276138
 en	Miraculous Ladybug	Miraculous	LJtUy6-Aaio	movie,party	4-9	8	50	miraculous		400310000
 en	How Far I'll Go	Moana	cPAbx5kgCJo	movie,car	2-9	6	95	howfarillgo		1550000000
-en	Shiny	Moana	93lrosBEW-Q	movie,car	3-9	6	50	shiny		709190424
+en	Shiny	Moana	93lrosBEW-Q	movie,car	3-9	6	50	shiny		709442074
 en	Where You Are	Moana	RTWhvp_OD6s	movie,car	2-9	7	50	whereyouare		780230000
 en	You're Welcome	Moana	79DijItQXMM	movie,car	2-9	6	95	yourewelcome		1910000000
 en	A Day at the Beach	Mother Goose Club	_FnUE59y3so	out	0-6	5	46	dayatbeach		8924338
@@ -1153,7 +1158,7 @@ en	Cackle, Cackle, Mother Goose	Mother Goose Club	MNC3_2fTvmA	animals	0-6	5	46	c
 en	Camptown Races	Mother Goose Club	tTqy32-vwKA	classics	0-6	5	52	camptownraces		11489447
 en	Christmas Holiday Fun	Mother Goose Club	NMIao8gqhHc	xmas	0-6	4	46	christmasholidayfun		3011671
 en	Christmas Song	Mother Goose Club	J7qG326M2bE	xmas	0-6	4	46	christmassong		29345337
-en	Clap Your Hands	Mother Goose Club	V3jrEaZVIY8	move	0-6	7	46	clapyourhands		32485005
+en	Clap Your Hands	Mother Goose Club	8JGVu-iDwtU,V3jrEaZVIY8	move	0-6	7	46	clapyourhands		278874198
 en	Count With Me	Mother Goose Club	df8NliFwFXU	learn	0-6	5	46	countwithme		2220116
 en	Counting One to Ten	Mother Goose Club	fjZhuCSkNuc	learn	0-6	5	46	countingonetoten		145938
 en	Doctor Foster	Mother Goose Club	5FaZuio4DyE	learn,classics	0-6	5	52	doctorfoster		3330122
@@ -1173,16 +1178,17 @@ en	Hickety Pickety	Mother Goose Club	JvfOZlXpQ5w	classics	0-6	5	52	hicketypicket
 en	Humpty Dumpty	Mother Goose Club	__i2lT1GKcY	classics	0-6	5	52	humpty		21372652
 en	I Had a Little Nut Tree	Mother Goose Club	muWfE5EsfcA	out	0-6	5	46	ihadlittlenuttree		7808950
 en	If All the World Were Paper	Mother Goose Club	N2jTXvz4fRE	out	0-6	5	46	ifallworldwerepaper		3664919
-en	Itsy Bitsy Spider	Mother Goose Club	lsQIYzx2WSo	animals,classics	0-6	5	52	itsy-bitsy		21388790
+en	If You're Happy and You Know It	Mother Goose Club	-yUr7mcxhnw	move,classics	1-8	7	50	if-youre-happy		364831491
+en	Itsy Bitsy Spider	Mother Goose Club	b8QKodBIaCo,lsQIYzx2WSo	animals,classics	0-6	5	52	itsy-bitsy		426428453
 en	Jack and Jill	Mother Goose Club	GeAHlhAfw2E	classics	0-6	5	52	jackandjill		53475296
 en	Jack Be Nimble	Mother Goose Club	vZDIP3WI8lo	classics	0-6	5	52	jackbenimble		14246155
 en	Lavender's Blue	Mother Goose Club	IU3_nJoT3Vw	classics	0-6	5	52	lavendersblue		5206703
 en	Lazy Mary	Mother Goose Club	fME-NnJkRDM	wake	0-6	5	50	lazymary		296790000
-en	London Bridge Is Falling Down	Mother Goose Club	xaXCf_fPD2k	classics	0-6	5	56	london-bridge	113	90330885
+en	London Bridge Is Falling Down	Mother Goose Club	v57XH7CiX6A,xaXCf_fPD2k	classics	0-6	5	56	london-bridge	113	170323597
 en	Mary, Mary, Quite Contrary	Mother Goose Club	qYhwhtak1S8	classics	0-6	5	52	marymaryquitecontrary		13097868
 en	Mermaid Song	Mother Goose Club	8PQPhx4jRfY	animals	0-6	5	46	mermaidsong		6412717
 en	Mr. Sun	Mother Goose Club	AkBLpD9EYbM	out,car	0-6	5	58	mrsun	98	25204541
-en	Muffin Man	Mother Goose Club	A0uZC8DzcOU	eat	0-6	5	46	muffin		5361241
+en	Muffin Man	Mother Goose Club	yl8qp4vjy4s,A0uZC8DzcOU	eat	0-6	5	46	muffin		270988084
 en	Navidad, Navidad	Mother Goose Club	78khTH5Pxms	xmas	0-6	4	46	navidadnavidad		2947507
 en	O Christmas Tree	Mother Goose Club	QBCgiVFvV-c	xmas	0-6	4	46	oh-tannen		11586255
 en	Old King Cole	Mother Goose Club	1plTxSNiNWg	classics	0-6	5	52	oldkingcole		1611502
@@ -1220,7 +1226,7 @@ en	To Market, to Market	Mother Goose Club	0LswnGei8zk	eat,classics	0-6	5	52	toma
 en	Twelve Months in a Year	Mother Goose Club	3o6II1aM8KA	learn	0-6	5	46	twelvemonthsinyear		274011
 en	Twinkle Twinkle Little Star	Mother Goose Club	5rjOr6zh9Pw	sleep,classics	0-6	1	70	twinkle	95	2803075
 en	Wee Willie Winkie	Mother Goose Club	SpYbOUN8hsg	sleep	0-6	1	46	weewilliewinkie		12878908
-en	Wheels on the Bus	Mother Goose Club	5Dx8Yd-0i5Q	wheels,classics,car	0-6	6	50	wheels-on-the-bus		1900000000
+en	Wheels on the Bus	Mother Goose Club	5Dx8Yd-0i5Q,xO7nZ6_K1-0	wheels,classics,car	0-6	6	50	wheels-on-the-bus		1900000000
 en	Where Is Thumbkin?	Mother Goose Club	eNymeqDi9IA	classics	0-6	5	56	whereisthumbkin	97	58449879
 en	A Cat Came Fiddling out of a Barn	Mother Goose Club Playhouse	PBfmCet7wK0	animals	0-6	5	34	catcamefiddlingoutofbarn		4006658
 en	A Day at the Beach	Mother Goose Club Playhouse	4qBne_vz-kE	out	0-6	5	34	dayatbeach		5804503
@@ -1359,7 +1365,7 @@ en	Little Animal Dance	Noodle & Pals	5s-6Ju_edvE	move,party,animals	0-9	7	50	lit
 en	Little Dino Dinosaur	Noodle & Pals	9mF3VAs1SO0	animals	0-9	5	50	littledinodinosaur		6649642
 en	May I Please? Yes You May	Noodle & Pals	1PObnf_lJAU	feel	0-9	4	50	mayipleaseyesyoumay		28524950
 en	Mr. Golden Sun	Noodle & Pals	reH1TLG-FUY	out	0-9	5	50	mrgoldensun		7565777
-en	My Happy Song	Noodle & Pals	06Kg6XeMhQU	feel,party	0-7	6	50	myhappysong		122650000
+en	My Happy Song	Noodle & Pals	06Kg6XeMhQU	feel,party	0-7	6	50	myhappysong		122652497
 en	My Quiet Cat	Noodle & Pals	VHdFefS_DH8	sleep,animals	0-9	1	50	myquietcat		38301838
 en	My Yellow Car	Noodle & Pals	JgL2IzGQEhY	wheels,car	0-9	6	50	myyellowcar		20040244
 en	Noodle Says	Noodle & Pals	MQ5AXr77PPI	freeze	0-9	8	50	noodlesays		4453334
@@ -1461,7 +1467,7 @@ en	Bing Bong Zoo	Peppa Pig	Q7kym6cT-WQ	movie,animals,car	2-9	6	66	bingbongzoo	11
 en	Festival Fun	Peppa Pig	XrrCFtdI3h8	movie,car	2-9	6	58	festivalfun		2838097
 en	It's Peppa Pig	Peppa Pig	h7urSLuy4Nc	movie,animals,car	2-9	6	62	itspeppapig	148	17167673
 en	Puff, the Magic Dragon	Peter, Paul and Mary	s26e_86-K0k,dmIiJsTtLgs	classics,sleep,car	2-9	2	84	puff		9276210
-en	Happy	Pharrell Williams	ZbZSe6N_BXs,y6Sxv-sUYtM	party,move,car	3-9	8	95	happy	233	1600342910
+en	Happy	Pharrell Williams	ZbZSe6N_BXs,y6Sxv-sUYtM	party,move,car	3-9	8	95	happy	233	1601481879
 en	Baby Shark	Pinkfong	XqZsoesa55w	party,animals,car	1-9	8	95	baby-shark		17732656922
 en	Baby Shark Dance with T-Rex	Pinkfong	zUdV11fyS38	move,party,animals	0-9	7	72	babysharkwithtrex		65536
 en	Monkey Banana	Pinkfong	7DYjfjaZGas,fU1KKvbCrRI	animals,silly,party,car	0-6	7	50	monkeybanana		1310000000
@@ -1510,7 +1516,7 @@ en	Clocks	Rockabye Baby!	4na3G57E5co	sleep	0-9	1	46	clocks		919874
 en	In My Place	Rockabye Baby!	i4XdSr1CF6o	sleep	0-9	1	46	inmyplace		351273
 en	The Scientist	Rockabye Baby!	NVpLP-6Ka_4	sleep	0-9	1	46	thescientist		1184696
 en	Yesterday	Rockabye Baby!	HIOGxhrtkFw	sleep	0-9	1	46	yesterday		286157
-en	Brushy Brush Song	Sesame Street	wxMrtK-kYnE,lv7vZoR5zAI	teeth,movie	2-9	6	62	brushybrush		1860000000
+en	Brushy Brush Song	Sesame Street	wxMrtK-kYnE,lv7vZoR5zAI	teeth,movie	2-9	6	62	brushybrush		1864090340
 en	Rubber Duckie	Sesame Street	Mh85R-S-dh8	movie,animals,car	2-9	6	62	rubberduckie		43299848
 en	Shake Shake the Mango Tree	Sesame Street	h4war7sLnuQ	eat,silly,party	1-7	7	50	mangotree		1960000000
 en	Sing the Alphabet Song	Sesame Street	783EsrHchXA	learn	2-6	5	50	abc		875950000
@@ -1537,6 +1543,7 @@ en	The G Song	Super Simple ABCs	xan-Az8L8UY	learn	2-6	5	50	gsong		341860000
 en	The H Song	Super Simple ABCs	ko-lGftvmK0	learn	2-6	5	50	hsong		371380000
 en	10 Apples on My Head	Super Simple Songs	0lS9btv3GVk	eat	0-6	5	66	10applesonmyhead	319	223924746
 en	10 Little Buses	Super Simple Songs	g64qCr3Y_QU	learn	0-6	5	62	tenlittle		38227108
+en	10 Little Dinosaurs	Super Simple Songs	TjmGTbNLj6Q	animals,learn	1-7	5	50	tenlittle		231437966
 en	12 Days of Christmas	Super Simple Songs	QYyhDvuq8_Y	xmas	0-6	4	66	twelve	251	111849790
 en	20 Little Ducks	Super Simple Songs	NcE4XUUXDhU	animals,car	0-6	5	66	20littleducks	135	11632797
 en	500 Ducks	Super Simple Songs	6VklRp158A4	animals,car	0-6	5	62	500ducks		219024714
@@ -1559,6 +1566,7 @@ en	Candy Cane Tree	Super Simple Songs	T4-StWTYK7E	xmas,eat	0-6	4	62	candycanetre
 en	Christmas Is Almost Here	Super Simple Songs	tmHrUZsZ2Bo	xmas	0-6	4	62	christmasisalmosthere		4598487
 en	Clara the Cow	Super Simple Songs	6-Y-q5eql5o	animals,car	0-6	5	62	clarathecow		15738922
 en	Clean Up Song	Super Simple Songs	SFE0mMWbA-Y	tidy	0-6	6	62	cleanupsong		68598576
+en	Count and Move	Super Simple Songs	Aq4UAss33qA	move,learn	1-7	7	50	countandmove		294856503
 en	Count Down From 20 to 1	Super Simple Songs	ShqXL-zfLxY	learn	0-6	5	62	countdownfrom20to1		124266207
 en	Counting Up to 20	Super Simple Songs	S84fcGdEULk	learn	0-6	5	62	countingupto20		42600788
 en	Do You Have a Crayon?	Super Simple Songs	dbklZrO5H78	learn	0-6	5	62	doyouhavecrayon		10323367
@@ -1592,7 +1600,7 @@ en	Goodbye, Snowman	Super Simple Songs	Nu3R6d54KNo	xmas	0-6	4	62	goodbyesnowman	
 en	Halloween ABC Song	Super Simple Songs	MywYIqV9-W4	halloween	2-6	6	62	halloweenabc		27649644
 en	Halloween Night	Super Simple Songs	Ne-ZcF58px4	halloween,sleep	0-6	2	66	halloweennight	157	4009689
 en	Happy Birthday	Super Simple Songs	c-v-7JRisLA	birthday	0-6	7	62	happy-birthday		105602496
-en	Head Shoulders Knees and Toes	Super Simple Songs	VAOOT5ZfQyU	move,classics	0-6	7	68	head-shoulders		6818145
+en	Head Shoulders Knees and Toes	Super Simple Songs	ZanHgPprl-0,VAOOT5ZfQyU	move,classics	0-6	7	68	head-shoulders		195750507
 en	Healthy Eating	Super Simple Songs	tjT_nFtKTas	eat	0-6	5	62	healthyeating		9343855
 en	Hello	Super Simple Songs	tVlcKp3bWH8	wake	0-6	5	62	hello		246218552
 en	Hello Hello! Can You Clap Your Hands?	Super Simple Songs	fN1Cyr0ZK9M	wake,move	0-6	5	62	hellohellocanyouclapyourhands		178642303
@@ -1626,12 +1634,12 @@ en	I'm Going on a Trip	Super Simple Songs	wtX9hMdLuew	out,car	0-6	5	66	imgoingon
 en	I'm Thankful	Super Simple Songs	ew9a1JKSfO0	lantern	0-6	3	62	imthankful		29223843
 en	If I Were a Duck	Super Simple Songs	uZrFDgO0sMQ	animals,car	0-6	5	62	ifiwereduck		31421522
 en	If You Like Pasta	Super Simple Songs	UXt2bNp77u0	eat	0-6	5	62	ifyoulikepasta		15790974
-en	If You're Happy	Super Simple Songs	M6LoRZsHMSs,l4WNrvVjiTw	party,classics,car	0-6	8	95	if-youre-happy		1410000000
+en	If You're Happy	Super Simple Songs	M6LoRZsHMSs,l4WNrvVjiTw	party,classics,car	0-6	8	95	if-youre-happy		1414360077
 en	If You're Sleepy and You Know It	Super Simple Songs	wDLJaMnBJ-s	sleep	0-6	1	62	ifyouresleepyandyouknowit		26107367
 en	Jack & Jill	Super Simple Songs	EFj0K38sPmA	classics,car	0-6	5	68	jackjill		81253349
 en	Jingle Bells	Super Simple Songs	4YBGRGBj7_w	xmas	0-6	4	62	jingle		50018008
 en	Jingle Jingle Little Bell	Super Simple Songs	VJXg2xmdG7k	xmas	0-6	4	62	jinglejinglelittlebell		17906257
-en	Knock Knock, Trick Or Treat	Super Simple Songs	aZHxiShEUtg	halloween	0-6	6	62	knockknocktrickortreat		64356071
+en	Knock Knock, Trick Or Treat	Super Simple Songs	4jxcWlq3CBg,aZHxiShEUtg	halloween	0-6	6	62	knockknocktrickortreat		160722981
 en	Leapfrog	Super Simple Songs	h42mCV2utyk	move,animals	0-6	7	62	leapfrog		13539242
 en	Let's Decorate Our Christmas Tree	Super Simple Songs	4NdCC6l1X30	xmas	0-6	4	62	letsdecorateourchristmastree		11274475
 en	Let's Decorate the House For Halloween	Super Simple Songs	im8in5pIqqM	halloween	0-6	6	62	letsdecoratehousehalloween		23475044
@@ -1651,7 +1659,7 @@ en	My Classroom	Super Simple Songs	AKnUdOnsMWs	learn	0-6	5	62	myclassroom		77138
 en	My Teddy Bear	Super Simple Songs	666UZRBO5q8	animals,feel,car	0-6	5	62	myteddybear		179317023
 en	My Yellow Car	Super Simple Songs	ZZiTNJ6QleA	wheels,car	0-6	6	62	myyellowcar		207193812
 en	Nap Time	Super Simple Songs	Yq6qYbwqAk8	sleep	0-6	1	62	naptime		17271665
-en	Old MacDonald Had a Farm	Super Simple Songs	5oYKonYBujg	animals,classics,car	0-6	5	68	old-macdonald		208111606
+en	Old MacDonald Had a Farm	Super Simple Songs	_6HzoUcx3eo,5oYKonYBujg	animals,classics,car	0-6	5	68	old-macdonald		621205730
 en	Once I Caught a Fish Alive	Super Simple Songs	LNmEFt8cQ_U	animals,car	0-6	5	62	onceicaughtfishalive		60926372
 en	One For You, One For Me	Super Simple Songs	WHbhD2w3a20	feel	0-6	4	62	oneyouoneme		136221379
 en	One Potato, Two Potatoes	Super Simple Songs	efMHLkyb7ho	eat,learn	0-6	5	62	onepotatotwopotatoes		160627078
@@ -1705,6 +1713,7 @@ en	The Animals on the Farm	Super Simple Songs	zXEq-QO3xTg	animals,car	0-6	5	62	a
 en	The Ants Go Marching	Super Simple Songs	2S__fbCGwOM	animals,classics,car	0-6	5	68	antsgomarching		543135833
 en	The Bananas Song	Super Simple Songs	Vr-L6q4vbWU	eat	0-6	5	62	bananas		128656854
 en	The Bear Went Over the Mountain	Super Simple Songs	KCLjdL8g-8s	animals,out,classics,car	0-6	5	68	bearwentovermountain		99235874
+en	The Bees Go Buzzing	Super Simple Songs	bWUgZm_AE64	animals,learn	1-6	4	50	beesgobuzzing		225049349
 en	The Creepy Crawly Spider	Super Simple Songs	6wBdjLMM7Ns	halloween,animals	0-6	6	62	itsy-bitsy		36785761
 en	The Ducks Go Waddling	Super Simple Songs	iH1ObZVqtsA	animals,car	0-6	5	62	ducksgowaddling		59047764
 en	The Family Tree	Super Simple Songs	ecm9HEFcfdQ	feel,out	0-6	4	66	familytree	122	10298602

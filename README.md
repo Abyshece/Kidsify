@@ -80,8 +80,8 @@ Add a line to `data/songs.tsv` (tab separated), then run `npm run catalog`. It c
 | `views` | how often the first video was watched on YouTube |
 
 `npm run catalog` turns `views` into a rank from 0 to 100. German and English have their own scale, because German videos
-reach far fewer people. Every category starts with its most watched songs; a little chance and variety keep it from being
-the same list each time, and what played lately waits. The hit parade is in strict order. The picture of a song comes from
+reach far fewer people. Every category starts with its most watched songs. What played lately waits, so it isn't the same list
+each time, and one artist doesn't sing three songs in a row. The hit parade is in strict order. The picture of a song comes from
 words in its title (`PICTURES` in `scripts/build-catalog.mjs`).
 
 The numbers are from December 2026 and come from [Return YouTube Dislike](https://returnyoutubedislike.com) (its terms ask

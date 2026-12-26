@@ -101,10 +101,10 @@ export function buildSet(
     let best = -Infinity;
     let at = 0;
     pool.forEach(({ s, malus }, i) => {
-      // the most watched songs come first; a little chance keeps it from being the same list each time
-      let score = rand() * 0.5 - malus + s.pop * 0.08;
+      // the most watched songs come first; what played lately waits, so it isn't the same list each time
+      let score = rand() * 0.15 - malus + s.pop * 0.08;
       if (m !== "surprise" && s.moments[0] !== m && malus < 6) score -= 3;
-      if (target !== null) score -= Math.abs(s.energy - target) * (m === "sleep" ? 0.6 : 0.3); // calm matters most at bedtime
+      if (target !== null) score -= Math.abs(s.energy - target) * (m === "sleep" ? 0.6 : 0.15); // calm matters most at bedtime
       if (recent.some((r) => r.artist === s.artist)) score -= 1.8;
       if (both) score += (s.lang === "de" ? 1 : -1) * (0.5 - deShare) * 3;
       if (score > best) {

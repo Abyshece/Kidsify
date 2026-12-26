@@ -1226,6 +1226,9 @@ a.row .row-text > b {
   width: 26px;
   height: 26px;
 }
+[data-night="true"] .corner-tabs .art[src*="note"] {
+  filter: invert(1);
+}
 .queue > header:has(.corner-tabs) {
   padding-left: 0;
 }

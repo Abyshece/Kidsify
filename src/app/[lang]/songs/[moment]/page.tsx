@@ -40,7 +40,7 @@ export default async function MomentSongs({ params }: PageProps<"/[lang]/songs/[
       </Link>
       <div className="mt-3 flex items-center gap-4">
         <Art name={momentOf(moment).art} className="size-20 sm:size-28" />
-        <h1 className="display text-4xl sm:text-6xl">{t.momentTitles[moment]}</h1>
+        <h1 className="display min-w-0 text-3xl sm:text-6xl">{t.momentTitles[moment]}</h1>
       </div>
       <p className="mt-4 max-w-[60ch] text-lg text-mute">{fmt(t.momentIntro, { n: total(all) })}</p>
       <Link href={`/${lang}?m=${moment}`} className="liquid mt-5" data-look="flat-tint">
@@ -59,9 +59,11 @@ export default async function MomentSongs({ params }: PageProps<"/[lang]/songs/[
                   <Art name={artOf({ art: s.art, moment: s.moments[0] })} className="row-art" lazy />
                   <span className="row-text">
                     <b>{s.title}</b>
-                    <span>{s.artist}</span>
+                    <span>
+                      {s.views && `${fmtViews(lang, s.views)} · `}
+                      {s.artist}
+                    </span>
                   </span>
-                  {s.views && <span className="row-time">{fmtViews(lang, s.views)}</span>}
                 </Link>
               </li>
             ))}
