@@ -135,6 +135,9 @@ export function Parents({ dict, lang }: { dict: Dict; lang: Lang }) {
             <Link href={`/${lang}/datenschutz`} className="link" onClick={close}>
               {dict.footer.privacy}
             </Link>
+            <Link href={`/${lang}/impressum`} className="link" onClick={close}>
+              {dict.footer.impressum}
+            </Link>
           </p>
         </Sheet>
       )}

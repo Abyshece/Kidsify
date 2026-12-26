@@ -52,6 +52,10 @@ export function StartSheet({ dict, lang, onClose, onYes }: { dict: Dict; lang: L
           <Link href={`/${lang}/datenschutz`} className="link" target="_blank">
             {dict.footer.privacy}
           </Link>
+          {" · "}
+          <a href="https://www.youtube.com/t/terms" className="link" target="_blank" rel="noreferrer">
+            {t.youtubeTerms}
+          </a>
         </p>
       </section>
       {app && <p className="mt-4 rounded-2xl bg-raised px-4 py-3">{fmt(t.inApp, { app })}</p>}

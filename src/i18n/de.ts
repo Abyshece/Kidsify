@@ -103,7 +103,8 @@ const de = {
   start: {
     title: "Einmal kurz für die Eltern",
     youtubeTitle: "Die Musik kommt von YouTube",
-    youtube: `${name} spielt die Lieder im eingebetteten YouTube-Player (youtube-nocookie.com). Dabei gehen Daten wie eure IP-Adresse an Google. Für Kinder dürfen das nur die Eltern erlauben.`,
+    youtube: `${name} spielt die Lieder im eingebetteten YouTube-Player (youtube-nocookie.com). Dabei gehen Daten wie eure IP-Adresse an Google. Für Kinder dürfen das nur die Eltern erlauben. Es gelten auch die Nutzungsbedingungen von YouTube.`,
+    youtubeTerms: "YouTube-Nutzungsbedingungen",
     yes: "Einverstanden",
     inApp: "{app} stoppt die Musik, sobald ihr etwas anderes antippt. Öffnet diese Seite besser in eurem normalen Browser.",
   },

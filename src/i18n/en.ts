@@ -103,7 +103,8 @@ const en: Dict = {
   start: {
     title: "One moment for the parents",
     youtubeTitle: "The music comes from YouTube",
-    youtube: `${name} plays the songs in the embedded YouTube player (youtube-nocookie.com). Data such as your IP address goes to Google. For children, only parents may allow that.`,
+    youtube: `${name} plays the songs in the embedded YouTube player (youtube-nocookie.com). Data such as your IP address goes to Google. For children, only parents may allow that. YouTube’s Terms of Service apply as well.`,
+    youtubeTerms: "YouTube’s Terms of Service",
     yes: "I agree",
     inApp: "{app} stops the music as soon as you tap something else. Better open this page in your normal browser.",
   },

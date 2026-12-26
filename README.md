@@ -23,7 +23,17 @@ filled in automatically; elsewhere set `NEXT_PUBLIC_SITE_URL`.
 1. **Tag the site as child-directed** in Google Search Console
    ([how](https://support.google.com/policies/answer/9664901)). YouTube requires this from sites for children that embed its
    videos. The privacy-enhanced player does not replace it.
-2. **Fill in the marked blanks** in `src/app/[lang]/impressum/` and `src/app/[lang]/datenschutz/`. Both pages are drafts.
+2. **Say who runs the site.** The Impressum and the privacy page read these environment variables (on Vercel: Settings,
+   Environment Variables, then deploy again). Until the first three are set, both pages are marked as drafts.
+
+   | Variable | Example |
+   |---|---|
+   | `LEGAL_NAME` | `Erika Mustermann` |
+   | `LEGAL_ADDRESS` | `Musterstraße 1, 12345 Musterstadt` |
+   | `LEGAL_EMAIL` | `hallo@example.com` |
+   | `LEGAL_PHONE` | optional |
+   | `LEGAL_REPRESENTED_BY`, `LEGAL_REGISTER`, `LEGAL_VAT_ID` | companies only |
+
 3. **Decide on the name.** A children's music app called Kidsify already exists, and Spotify has acted against similar names.
    The name is one line in `src/lib/brand.ts`.
 
@@ -40,6 +50,7 @@ filled in automatically; elsewhere set `NEXT_PUBLIC_SITE_URL`.
 | Parents' area, gate, child lock | `src/components/parents.tsx`, `gate.tsx`, `lock.tsx` |
 | The bear | `src/components/mascot.tsx` |
 | Wallpaper colours | `src/lib/looks.ts` |
+| Who runs the site (legal pages) | `src/lib/owner.ts` |
 | Glass | `src/lib/glass/`, `src/components/glass/` |
 | Song list you edit | `data/songs.tsv` |
 | Generated library, don't edit | `src/data/songs.json` |
