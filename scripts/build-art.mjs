@@ -12,6 +12,22 @@ const ART = {
   trophy: "1f3c6", star: "1f31f", tooth: "1f9b7", lock: "1f512", sparkles: "2728", headphones: "1f3a7",
   frog: "1f438", elephant: "1f418", robot: "1f916", penguin: "1f427", snail: "1f40c", snake: "1f40d", rabbit: "1f407", unicorn: "1f984",
   monkey: "1f412", crab: "1f980", butterfly: "1f98b", dino: "1f996", duck: "1f986", bear: "1f43b",
+  // for the bear
+  crown: "1f451", tophat: "1f3a9", cap: "1f9e2", bow: "1f380", strawhat: "1f452", gradcap: "1f393", sunglasses: "1f576-fe0f", glasses: "1f453",
+  // the band and the drawing board
+  note: "1f3b5", palette: "1f3a8", drum: "1f941", bongo: "1fa98", maracas: "1fa87", clap: "1f44f", bell: "1f514", piano: "1f3b9", guitar: "1f3b8", trumpet: "1f3ba",
+  // stickers
+  flower: "1f338", sunflower: "1f33b", strawberry: "1f353", icecream: "1f366", donut: "1f369", lollipop: "1f36d", cupcake: "1f9c1", rocket: "1f680", ufo: "1f6f8",
+  train: "1f682", boat: "26f5", tiger: "1f42f", panda: "1f43c", dolphin: "1f42c", octopus: "1f419", turtle: "1f422", ladybug: "1f41e", squirrel: "1f43f-fe0f",
+  hedgehog: "1f994", giraffe: "1f992", fox: "1f98a", koala: "1f428", bee: "1f41d", fish: "1f420", shark: "1f988", horse: "1f40e", snowman: "26c4", balloon: "1f388",
+  kite: "1fa81", ball: "26bd", castle: "1f3f0", circus: "1f3aa", ferris: "1f3a1", alien: "1f47d", dragon: "1f409", palm: "1f334",
+  // pictures for songs, see PICTURES in build-catalog.mjs
+  bus: "1f68c", cow: "1f42e", pig: "1f437", sheep: "1f411", cat: "1f431", dog: "1f436", mouse: "1f42d", bird: "1f426", chicken: "1f414", spider: "1f577-fe0f",
+  goose: "1fabf", croc: "1f40a", hippo: "1f99b", owl: "1f989", wolf: "1f43a", whale: "1f433", worm: "1fab1", gorilla: "1f98d", donkey: "1facf", rain: "1f327-fe0f", snowflake: "2744-fe0f",
+  santa: "1f385", soap: "1f9fc", numbers: "1f522", letters: "1f524", tractor: "1f69c", truck: "1f69a", police: "1f693", ambulance: "1f691", plane: "2708-fe0f", bike: "1f6b2",
+  crane: "1f3d7-fe0f", banana: "1f34c", apple: "1f34e", pizza: "1f355", chocolate: "1f36b", broccoli: "1f966", carrot: "1f955", potato: "1f954", cookie: "1f36a", egg: "1f95a", fries: "1f35f",
+  cheese: "1f9c0", mango: "1f96d", coconut: "1f965", ghost: "1f47b", baby: "1f476-1f3fb", eyes: "1f440", foot: "1f463", shoe: "1f45f", watch: "23f0", globe: "1f30d", tulip: "1f337", tree2: "1f333",
+  fire: "1f525", muscle: "1f4aa-1f3fb", school: "1f392", book: "1f4d6", glow: "2b50", house: "1f3e0", bed: "1f6cf-fe0f", family: "1f46a", hug: "1f917", smile: "1f604", ring: "1f48d", mouth: "1f445",
 };
 const from = path.join(path.resolve(process.argv[2] ?? "node_modules/@lobehub/fluent-emoji-3d"), "assets");
 fs.mkdirSync("public/art", { recursive: true });

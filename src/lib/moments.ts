@@ -12,13 +12,16 @@ export type SongMoment =
   | "wake" | "teeth" | "bath" | "eat" | "tidy" | "potty" | "car" | "sleep"
   | "party" | "move" | "freeze" | "animals" | "wheels" | "learn" | "silly" | "classics" | "feel" | "out" | "movie"
   | "birthday" | "xmas" | "halloween" | "easter" | "lantern";
-/** `surprise` takes songs from everywhere, `fav` plays the hearts of this device. */
-export type MomentKey = SongMoment | "surprise" | "fav";
+/** `surprise` takes songs from everywhere, `hits` the most watched ones in order, `fav` plays the hearts of this device. */
+export type MomentKey = SongMoment | "surprise" | "fav" | "hits";
+/** What has a song list of its own on /songs. */
+export type ListKey = SongMoment | "hits";
 
 /** What the screen offers besides the music. */
 export type Activity =
   | "sleep" // timer, the music gets quieter, dark screen
   | "teeth" // two minutes, step by step
+  | "potty" // a button for "done!"
   | "tidy" // the room is done before the clock is
   | "dance"; // freeze dance and "dance like a frog"
 
@@ -35,7 +38,7 @@ export type Moment = {
   /** the weeks in which it belongs to the season, as [month, day] */
   season?: [[number, number], [number, number]];
 };
-export type Section = { key: "day" | "play" | "feast"; moments: Moment[] };
+export type Section = { key: "day" | "top" | "play" | "feast"; moments: Moment[] };
 
 export const SECTIONS: Section[] = [
   {
@@ -44,7 +47,7 @@ export const SECTIONS: Section[] = [
       { key: "wake", art: "sun", color: "#ffb52e", look: "sunrise", energy: [3, 6], next: ["classics", "move"] },
       { key: "teeth", art: "toothbrush", color: "#3cc9c0", look: "water", activity: "teeth", next: ["bath", "wake"] },
       { key: "eat", art: "spaghetti", color: "#ff8a4c", look: "sunrise", next: ["silly", "classics"] },
-      { key: "potty", art: "toilet", color: "#7f8cff", look: "water", next: ["bath", "silly"] },
+      { key: "potty", art: "toilet", color: "#7f8cff", look: "water", activity: "potty", next: ["bath", "silly"] },
       { key: "tidy", art: "broom", color: "#5cc46a", look: "meadow", activity: "tidy", energy: 6, next: ["move", "party"] },
       { key: "car", art: "car", color: "#3f9bff", look: "day", next: ["classics", "party"] },
       { key: "bath", art: "bath", color: "#35b6e6", look: "water", next: ["silly", "animals"] },
@@ -52,6 +55,7 @@ export const SECTIONS: Section[] = [
       { key: "fav", art: "heart", color: "#ff8fb0", look: "hearts", next: [] },
     ],
   },
+  { key: "top", moments: [{ key: "hits", art: "trophy", color: "#ffb020", look: "party", activity: "dance", next: [] }] },
   {
     key: "play",
     moments: [
@@ -83,13 +87,17 @@ export const SECTIONS: Section[] = [
 export const MOMENTS = SECTIONS.flatMap((s) => s.moments);
 const BY_KEY = new Map(MOMENTS.map((m) => [m.key as string, m]));
 export const momentOf = (key: MomentKey) => BY_KEY.get(key)!;
+/** The picture of a song. */
+export const artOf = (song: { art?: ArtName; moment?: SongMoment }): ArtName => song.art ?? (song.moment ? momentOf(song.moment).art : "headphones");
 export const isMoment = (x: unknown): x is MomentKey => typeof x === "string" && BY_KEY.has(x);
 
 /** Songs for these days are only played when somebody asks for them. */
 export const FEASTS: SongMoment[] = ["birthday", "xmas", "halloween", "easter", "lantern"];
 
-/** The moments with a song list of their own. */
-export const LISTED = MOMENTS.filter((m) => m.key !== "fav" && m.key !== "surprise").map((m) => m.key as SongMoment);
+/** The moments with a song list of their own, the hits first. */
+export const LISTED = MOMENTS.filter((m) => m.key !== "fav" && m.key !== "surprise")
+  .map((m) => m.key as ListKey)
+  .sort((a, b) => Number(b === "hits") - Number(a === "hits"));
 
 export type AgeKey = "mini" | "kita" | "school";
 export const AGES: Record<AgeKey, [number, number]> = { mini: [0, 2], kita: [3, 5], school: [6, 9] };

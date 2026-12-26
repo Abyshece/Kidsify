@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { ArtName } from "@/lib/art";
 import { GLASS } from "@/lib/glass/lens";
+import { Art } from "../art";
 import { makeDrop } from "./drag";
 import { useGlass } from "./use-glass";
 
 /** Backdrop's bottom tabs: a drop of glass slides over the labels and bends them. It can be tapped or dragged. */
 export function LiquidTabs<T extends string>({ label, options, value, onChange, flat, className = "" }: {
   label: string;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; art?: ArtName }[];
   value: T;
   onChange: (v: T) => void;
   /** on a pane of glass already */
@@ -99,6 +101,7 @@ export function LiquidTabs<T extends string>({ label, options, value, onChange, 
             (e.currentTarget.parentElement!.querySelectorAll("[role=radio]")[next] as HTMLElement).focus();
           }}
         >
+          {o.art && <Art name={o.art} />}
           {o.label}
         </button>
       ))}

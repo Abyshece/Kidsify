@@ -1,5 +1,6 @@
-import { SONGS, type Song } from "./catalog";
-import { AGES, FEASTS, isAge, isMoment, LANGS, momentOf, type AgeKey, type Lang, type MomentKey, type SongMoment } from "./moments";
+import type { ArtName } from "./art";
+import { hits, isFeast, SONGS, type Song } from "./catalog";
+import { AGES, isAge, isMoment, LANGS, momentOf, type AgeKey, type Lang, type MomentKey, type SongMoment } from "./moments";
 
 export type Wish = { moment: MomentKey; langs: Lang[]; age: AgeKey };
 
@@ -11,6 +12,12 @@ export type Cue = {
   lang: Lang;
   /** what it is about, for the picture next to it; none for videos added by link */
   moment?: SongMoment;
+  /** what it is about, as a picture */
+  art?: ArtName;
+  /** its place in the hit parade */
+  place?: number;
+  /** how often its video was watched on YouTube */
+  views?: number;
   /** it has its own stops, so the freeze dance leaves it alone */
   stops?: boolean;
   youtube: string[];
@@ -30,13 +37,10 @@ function mulberry32(seed: number) {
 }
 
 export function toCue(s: Song): Cue {
-  return { id: s.id, title: s.title, artist: s.artist, lang: s.lang, moment: s.moments[0], ...(s.moments[0] === "freeze" ? { stops: true } : {}), youtube: s.youtube };
+  return { id: s.id, title: s.title, artist: s.artist, lang: s.lang, moment: s.moments[0], ...(s.art ? { art: s.art } : {}), ...(s.views ? { views: s.views } : {}), ...(s.moments[0] === "freeze" ? { stops: true } : {}), youtube: s.youtube };
 }
 
 const suits = (s: Song, age: AgeKey) => s.age[0] <= AGES[age][1] && s.age[1] >= AGES[age][0];
-
-/** Christmas in July, or a birthday song on any other day, is only right when it was asked for. */
-const isFeast = (s: Song, asked: MomentKey) => FEASTS.some((f) => f !== asked && (f === "birthday" ? s.moments[0] === f : s.moments.includes(f)));
 
 function targetEnergy(moment: MomentKey, slot: number) {
   const e = momentOf(moment).energy;
@@ -57,6 +61,15 @@ export function buildSet(
   const played = new Map(exclude.map((id, i) => [id, i])); // later = more recent
   const out = new Set(never);
   const fits = SONGS.filter((s) => !out.has(s.id) && wish.langs.includes(s.lang) && suits(s, wish.age) && !isFeast(s, m));
+  if (m === "hits") {
+    // the real order, from number one down; songs that were heard lately stay in
+    const board = hits(wish.langs).map((s, i) => ({ s, place: i + 1 }));
+    const all = board.filter(({ s }) => fits.includes(s));
+    const start = board.find(({ s }) => s.id === first);
+    const list = start ? [start, ...all.slice(offset).filter(({ s }) => s !== start.s)] : all.slice(offset);
+    const cues = list.slice(0, count).map(({ s, place }) => ({ ...toCue(s), place }));
+    return { cues, seed, offset: offset + cues.length, own: all.length };
+  }
   // the freeze dance stops any lively song
   const wanted: SongMoment[] = m === "freeze" ? ["freeze", "party", "move"] : [m as SongMoment];
   const own = m === "surprise" || m === "fav" ? fits.filter((s) => s.moments[0] !== "sleep") : fits.filter((s) => wanted.some((w) => s.moments.includes(w)) && (m !== "freeze" || s.energy >= 5));
@@ -66,9 +79,9 @@ export function buildSet(
   if (pool.length < count) {
     // Not enough left. Small children love repeats, so the songs heard longest ago come back first,
     // together with songs from the nearest moments.
-    const again = own.filter((s) => played.has(s.id)).map((s) => ({ s, malus: 3 + (3 * played.get(s.id)!) / Math.max(1, exclude.length) }));
+    const again = own.filter((s) => played.has(s.id)).map((s) => ({ s, malus: 6 + (3 * played.get(s.id)!) / Math.max(1, exclude.length) }));
     const near = momentOf(m).next.flatMap((n, i) =>
-      fits.filter((s) => s.moments[0] === n && !own.includes(s) && !played.has(s.id) && (m !== "sleep" || s.energy <= 3)).map((s) => ({ s, malus: 3.5 + i })),
+      fits.filter((s) => s.moments[0] === n && !own.includes(s) && !played.has(s.id) && (m !== "sleep" || s.energy <= 3)).map((s) => ({ s, malus: 8 + i })),
     );
     pool = pool.concat(again, near);
   }
@@ -88,10 +101,10 @@ export function buildSet(
     let best = -Infinity;
     let at = 0;
     pool.forEach(({ s, malus }, i) => {
-      let score = rand() * 2.2 - malus;
-      score += Math.min(s.pop, 80) * 0.035; // the songs every child knows come first, but not in the same order each time
-      if (m !== "surprise" && s.moments[0] !== m && malus < 3) score -= 0.9;
-      if (target !== null) score -= Math.abs(s.energy - target) * 0.6;
+      // the most watched songs come first; a little chance keeps it from being the same list each time
+      let score = rand() * 0.5 - malus + s.pop * 0.08;
+      if (m !== "surprise" && s.moments[0] !== m && malus < 6) score -= 3;
+      if (target !== null) score -= Math.abs(s.energy - target) * (m === "sleep" ? 0.6 : 0.3); // calm matters most at bedtime
       if (recent.some((r) => r.artist === s.artist)) score -= 1.8;
       if (both) score += (s.lang === "de" ? 1 : -1) * (0.5 - deShare) * 3;
       if (score > best) {

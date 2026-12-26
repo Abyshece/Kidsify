@@ -4,18 +4,18 @@ import { notFound } from "next/navigation";
 import { Art } from "@/components/art";
 import { Icon } from "@/components/icon";
 import { getDictionary, isLang } from "@/i18n";
-import { fmt } from "@/i18n/format";
+import { fmt, fmtViews } from "@/i18n/format";
 import { songsFor } from "@/lib/catalog";
-import { LANGS, LISTED, momentOf, type Lang, type SongMoment } from "@/lib/moments";
+import { artOf, LANGS, LISTED, momentOf, type Lang, type ListKey } from "@/lib/moments";
 import { alternates } from "@/lib/seo";
 
 export function generateStaticParams() {
   return LISTED.map((moment) => ({ moment }));
 }
 
-const isListed = (x: string): x is SongMoment => (LISTED as string[]).includes(x);
+const isListed = (x: string): x is ListKey => (LISTED as string[]).includes(x);
 /** The language of the page first. */
-const lists = (lang: Lang, moment: SongMoment) => [lang, ...LANGS.filter((l) => l !== lang)].map((l) => ({ lang: l, songs: songsFor(l, moment) }));
+const lists = (lang: Lang, moment: ListKey) => [lang, ...LANGS.filter((l) => l !== lang)].map((l) => ({ lang: l, songs: songsFor(l, moment) }));
 const total = (x: ReturnType<typeof lists>) => x.reduce((n, l) => n + l.songs.length, 0);
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/songs/[moment]">): Promise<Metadata> {
@@ -51,21 +51,38 @@ export default async function MomentSongs({ params }: PageProps<"/[lang]/songs/[
         <section key={l.lang} className="card mt-8 p-3">
           <h2 className="px-3 pt-2 text-xl font-extrabold">{dict.langs[l.lang]}</h2>
           <ul className="rows song-list">
-            {l.songs.map((s) => (
+            {l.songs.map((s, i) => (
               <li key={s.id} lang={s.lang}>
                 {/* hundreds of links on one page: don't fetch them all in advance */}
                 <Link href={`/${lang}?m=${moment}&song=${s.id}`} prefetch={false} rel="nofollow" className="row hover:bg-raised">
+                  <span className="row-place">{i + 1}</span>
+                  <Art name={artOf({ art: s.art, moment: s.moments[0] })} className="row-art" lazy />
                   <span className="row-text">
                     <b>{s.title}</b>
                     <span>{s.artist}</span>
                   </span>
-                  <Icon name="play" className="text-lg text-mute" />
+                  {s.views && <span className="row-time">{fmtViews(lang, s.views)}</span>}
                 </Link>
               </li>
             ))}
           </ul>
         </section>
       ))}
+      <p className="mt-4 text-mute">
+        {t.viewsFrom}{" "}
+        <a className="link" href="https://returnyoutubedislike.com" rel="noopener">
+          Return YouTube Dislike
+        </a>
+        {", "}
+        <a className="link" href="https://vidiq.com/youtube-stats/" rel="noopener">
+          vidIQ
+        </a>
+        {", "}
+        <a className="link" href="https://kworb.net/youtube/" rel="noopener">
+          kworb.net
+        </a>
+        .
+      </p>
     </div>
   );
 }

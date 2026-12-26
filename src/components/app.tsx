@@ -5,13 +5,16 @@ import type { Dict } from "@/i18n";
 import { hearts, never, recent, settings } from "@/lib/local";
 import { lookStore } from "@/lib/look-store";
 import { isMoment, momentOf, type Lang, type MomentKey } from "@/lib/moments";
-import { enqueue, type QueueCue } from "@/lib/player-engine";
-import type { Cue, SetResult } from "@/lib/set-builder";
+import { enqueue, loadYouTubeApi, type QueueCue } from "@/lib/player-engine";
+import type { SetResult } from "@/lib/set-builder";
+import type { Hit } from "./hit-strip";
 import { Home } from "./home";
 import { Player } from "./player";
 import { StartSheet } from "./start-sheet";
 
 export type SongSet = { id: number; moment: MomentKey; cues: QueueCue[]; seed?: number; offset: number };
+
+const EARLY_MS = 5000;
 
 const shuffle = <T,>(list: T[]) => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
@@ -28,7 +31,7 @@ export async function fetchSet(moment: MomentKey, page: Lang, more: { first?: st
   return r.json();
 }
 
-export function KidsApp({ dict, lang, about }: { dict: Dict; lang: Lang; about: string }) {
+export function KidsApp({ dict, lang, hits, about }: { dict: Dict; lang: Lang; hits: Record<Lang, Hit[]>; about: string }) {
   const [set, setSet] = useState<SongSet | null>(null);
   const [busy, setBusy] = useState<MomentKey | null>(null);
   const [error, setError] = useState(false);
@@ -45,12 +48,24 @@ export function KidsApp({ dict, lang, about }: { dict: Dict; lang: Lang; about: 
     };
   }, [set]);
 
+  // A finger that touches a picture is about to tap it: ask for the songs already, that saves a moment.
+  const early = useRef<{ moment: MomentKey; at: number; set: ReturnType<typeof fetchSet> } | null>(null);
+  const prepare = (moment: MomentKey) => {
+    if (!settings.get().consent || moment === "fav") return;
+    const set = fetchSet(moment, lang);
+    set.catch(() => {}); // the tap asks again and shows the error
+    early.current = { moment, at: Date.now(), set };
+  };
+
   const play = async (moment: MomentKey, first?: string) => {
     if (!settings.get().consent) return setAsking({ moment, first });
     setBusy(moment);
     setError(false);
+    loadYouTubeApi().catch(() => {}); // at the same time as the songs; the player says what is wrong
+    const ready = early.current;
+    early.current = null;
     try {
-      const next = await fetchSet(moment, lang, { first });
+      const next = await (ready && !first && ready.moment === moment && Date.now() - ready.at < EARLY_MS ? ready.set : fetchSet(moment, lang, { first }));
       setSet({ id: ++ids.current, moment, cues: next.cues.map((c) => enqueue(c)), seed: next.seed, offset: next.offset });
       window.scrollTo({ top: 0 });
     } catch {
@@ -90,7 +105,7 @@ export function KidsApp({ dict, lang, about }: { dict: Dict; lang: Lang; about: 
           }}
         />
       ) : (
-        <Home dict={dict} about={about} busy={busy} error={error} onPlay={(m, song?: Cue) => void play(m, song?.id)} />
+        <Home dict={dict} lang={lang} hits={hits} about={about} busy={busy} error={error} onTouch={prepare} onPlay={(m, song) => void play(m, song)} />
       )}
       {asking && (
         <StartSheet

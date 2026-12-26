@@ -141,8 +141,6 @@ export type EngineSnapshot = {
   status: EngineStatus;
   index: number;
   liveDeck: DeckId | null;
-  position: number;
-  duration: number;
   fading: boolean;
   /** position in the queue of the song each deck holds (-1 = none) */
   deckCue: Record<DeckId, number>;
@@ -150,8 +148,12 @@ export type EngineSnapshot = {
   queue: readonly QueueCue[];
 };
 export const IDLE_SNAPSHOT: EngineSnapshot = {
-  status: "idle", index: -1, liveDeck: null, position: 0, duration: 0, fading: false, deckCue: { A: -1, B: -1 }, queue: [],
+  status: "idle", index: -1, liveDeck: null, fading: false, deckCue: { A: -1, B: -1 }, queue: [],
 };
+/** Where the song is, in seconds. It changes all the time, so it is separate: only the progress bar follows it. */
+export type EngineTime = { position: number; duration: number };
+export const NO_TIME: EngineTime = { position: 0, duration: 0 };
+const TIME_STEP_SEC = 0.5;
 
 export type EngineEvent =
   | { type: "play"; cue: QueueCue }
@@ -192,6 +194,8 @@ export class PlayerEngine {
   private lastPos = -1;
   private lastMoved = 0;
   private listeners = new Set<(s: EngineSnapshot) => void>();
+  private timeListeners = new Set<() => void>();
+  private clock = NO_TIME;
   private snap: EngineSnapshot = IDLE_SNAPSHOT;
   private wakeLock: { release(): Promise<void> } | null = null;
   private destroyed = false;
@@ -256,6 +260,15 @@ export class PlayerEngine {
 
   get snapshot() {
     return this.snap;
+  }
+
+  subscribeTime(fn: () => void) {
+    this.timeListeners.add(fn);
+    return () => this.timeListeners.delete(fn);
+  }
+
+  get time() {
+    return this.clock;
   }
 
   /** Replaces the queue and starts playing at `index`. Must be called from a click. */
@@ -415,6 +428,7 @@ export class PlayerEngine {
     }
     this.releaseWakeLock();
     this.listeners.clear();
+    this.timeListeners.clear();
   }
 
   // ---------- volume and freeze dance ----------
@@ -787,17 +801,30 @@ export class PlayerEngine {
   private emit() {
     const live = this.liveDeck();
     const dur = live?.player.getDuration?.() || 0;
-    this.snap = {
+    const position = live?.player.getCurrentTime?.() || 0;
+    const duration = dur ? Math.min(dur, this.endOf(dur)) : 0;
+    const was = this.clock;
+    if (duration !== was.duration || Math.abs(position - was.position) >= TIME_STEP_SEC) {
+      this.clock = { position, duration };
+      for (const fn of this.timeListeners) fn();
+    }
+    const old = this.snap;
+    const next: EngineSnapshot = {
       status: this.status,
       index: this.index,
       liveDeck: this.live,
-      position: live?.player.getCurrentTime?.() || 0,
-      duration: dur ? Math.min(dur, this.endOf(dur)) : 0,
       fading: !!this.fadeTimer,
       deckCue: { A: this.heldCue("A"), B: this.heldCue("B") },
       queue: this.cues,
     };
-    for (const fn of this.listeners) fn(this.snap);
+    // this runs five times a second: only pass on what is news, or the whole screen is worked out again each time
+    if (
+      next.status === old.status && next.index === old.index && next.liveDeck === old.liveDeck && next.fading === old.fading &&
+      next.queue === old.queue && next.deckCue.A === old.deckCue.A && next.deckCue.B === old.deckCue.B
+    )
+      return;
+    this.snap = next;
+    for (const fn of this.listeners) fn(next);
   }
 
   private onVisibility = () => {

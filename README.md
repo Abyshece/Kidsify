@@ -1,11 +1,15 @@
 # Kidsify
 
 Music for whatever a child is doing right now. Pick a picture (sleep, brush teeth, eat, tidy up, party, car, birthday, …),
-and the right children's songs play from YouTube. German and English, more than 1,700 songs.
+and the right children's songs play from YouTube. German and English, more than 1,800 songs,
+the most watched ones on YouTube first.
 
 - **Everyday helpers:** a sleep timer that gets quieter and goes dark, a two-minute tooth-brushing guide, a tidy-up clock,
   freeze dance and "dance like a frog".
-- **For small children:** big pictures instead of text, a child lock (hold two seconds to open), hearts for favourites.
+- **Hit parade:** the most watched children's songs on YouTube, in order, with their place and views.
+- **Things to do while it plays:** a band with eight instruments, a drawing board with a rainbow pen and stamps, a bear to
+  dress up and to tickle, and stickers for brushing teeth, tidying up, using the potty and the freeze dance.
+- **For small children:** big pictures instead of text, a picture for every song, a child lock (hold two seconds to open), hearts for favourites.
 - **For parents:** a separate area behind a small sum: age, languages, volume limit, songs to never play again.
 - **Private:** no account, no analytics, no advertising of its own. Settings stay in the browser. YouTube is contacted only
   after a parent agrees, and always through its privacy-enhanced player.
@@ -47,8 +51,11 @@ filled in automatically; elsewhere set `NEXT_PUBLIC_SITE_URL`.
 | How songs are picked | `src/lib/set-builder.ts` |
 | Two-deck player, crossfade, recovery, queue | `src/lib/player-engine.ts` |
 | Start screen / player / helpers | `src/components/home.tsx`, `player.tsx`, `stage.tsx` |
+| Hit parade | `hits()` in `src/lib/catalog.ts`, `src/components/hit-strip.tsx` |
+| Band and drawing board, and the sounds | `src/components/playground.tsx`, `src/lib/sounds.ts` |
+| Stickers | `src/lib/stickers.ts`, `src/components/sticker-book.tsx` |
 | Parents' area, gate, child lock | `src/components/parents.tsx`, `gate.tsx`, `lock.tsx` |
-| The bear | `src/components/mascot.tsx` |
+| The bear and its clothes | `src/components/mascot.tsx`, `wardrobe.tsx` |
 | Wallpaper colours | `src/lib/looks.ts` |
 | Who runs the site (legal pages) | `src/lib/owner.ts` |
 | Glass | `src/lib/glass/`, `src/components/glass/` |
@@ -67,9 +74,18 @@ Add a line to `data/songs.tsv` (tab separated), then run `npm run catalog`. It c
 | `moments` | keys from `src/lib/moments.ts`, with commas |
 | `age` | from-to, for example `3-9` |
 | `energy` | 1 (lullaby) to 10 (jumping) |
-| `pop` | how well known, 0 to 100; better-known songs come up more often |
+| `pop` | a guess from 0 to 100, only used while `views` is empty |
 | `work` | same key for every version of a song, so that it isn't played twice in a row |
 | `sec` | length in seconds, optional |
+| `views` | how often the first video was watched on YouTube |
+
+`npm run catalog` turns `views` into a rank from 0 to 100. German and English have their own scale, because German videos
+reach far fewer people. Every category starts with its most watched songs; a little chance and variety keep it from being
+the same list each time, and what played lately waits. The hit parade is in strict order. The picture of a song comes from
+words in its title (`PICTURES` in `scripts/build-catalog.mjs`).
+
+The numbers are from December 2026 and come from [Return YouTube Dislike](https://returnyoutubedislike.com) (its terms ask
+for this link, also on the song pages), [vidIQ](https://vidiq.com/youtube-stats/) and [kworb.net](https://kworb.net/youtube/).
 
 Use uploads from the artist, the label or an official children's channel, and look at the video first.
 
@@ -84,6 +100,13 @@ The glass is a port of [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass),
 the live page with an SVG displacement map. Safari and Firefox can't do that, so there WebGL draws the bent rim from the
 wallpaper and the middle is a normal blur. Add `?glass` to the address to see that version in Chromium.
 
+## Speed
+
+Bending what is behind the glass is the most expensive thing on the screen, and it is worked out again for every picture that
+changes. So: whatever moves is a layer of its own and only gets a new `transform`, the bear dances at 28 pictures a second,
+there are no live shadows, and while a song plays only the progress bar is updated (`tests/engine.mjs smooth` checks that).
+Devices that still manage fewer than 40 pictures a second get plain glass (`src/lib/lite.ts`).
+
 ## Tests
 
 `npm run build && npx next start -p 3210`, then `npm test` (needs Playwright). It drives the real pages with a simulated
@@ -92,7 +115,7 @@ and that nothing contacts YouTube before a parent agrees. Name scenarios to run 
 
 ## Not checked yet
 
-- Songs were matched by title and channel. Nobody has watched all 1,700 videos.
+- Songs were matched by title and channel. Nobody has watched all 1,800 videos.
 - YouTube's "made for kids" mark was not looked up for each video; that needs a YouTube API key.
 - Safari, Firefox and real phones: tests ran in Chromium only.
 

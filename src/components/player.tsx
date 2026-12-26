@@ -2,31 +2,51 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dict } from "@/i18n";
-import { fmt } from "@/i18n/format";
-import { ban, hearts, notePlayed, settings, toggleHeart } from "@/lib/local";
-import { fmtTime, momentAt, momentOf, type Lang, type MomentKey } from "@/lib/moments";
+import { fmt, fmtViews } from "@/i18n/format";
+import type { ArtName } from "@/lib/art";
+import { ban, corner, hearts, notePlayed, settings, toggleHeart, type Corner } from "@/lib/local";
+import { watchSpeed } from "@/lib/lite";
+import { artOf, fmtTime, momentAt, momentOf, type Lang, type MomentKey } from "@/lib/moments";
 import { nowStore } from "@/lib/now-store";
-import { enqueue, IDLE_SNAPSHOT, isIOS, PlayerEngine, type DeckId, type EngineEvent, type QueueCue } from "@/lib/player-engine";
+import { enqueue, IDLE_SNAPSHOT, isIOS, NO_TIME, PlayerEngine, type DeckId, type EngineEvent, type QueueCue } from "@/lib/player-engine";
 import type { Cue } from "@/lib/set-builder";
+import { winSticker } from "@/lib/stickers";
 import { fetchSet, type SongSet } from "./app";
 import { Art } from "./art";
 import { LiquidButton } from "./glass/liquid-button";
+import { LiquidTabs } from "./glass/liquid-tabs";
 import { MomentTile } from "./home";
 import { Icon } from "./icon";
 import { Lock } from "./lock";
+import { Band, Drawing } from "./playground";
 import { SearchSheet } from "./search-sheet";
 import { Stage } from "./stage";
+import { NewSticker } from "./sticker-book";
 
 /** Falling asleep: for this long the music sinks before it stops, and the screen goes dark this soon after a touch. */
 const SINK_SEC = 10 * 60;
 const SINK_TO = 0.3;
 const DARK_AFTER_MS = 15_000;
 const TEETH_SEC = 120;
+const STOPS_FOR_STICKER = 5;
+const CORNERS = [["songs", "note"], ["band", "drum"], ["draw", "palette"]] as const satisfies [Corner, ArtName][];
 
 /** What suits after a moment is over. */
 function after(moment: MomentKey): MomentKey[] {
   const now = momentAt(new Date());
   return [now === "teeth" ? "sleep" : now, "party", "feel", "surprise"].filter((m, i, all): m is MomentKey => m !== moment && all.indexOf(m) === i).slice(0, 3);
+}
+
+/** The only thing that follows the song from second to second. */
+function Progress({ engine, label }: { engine: PlayerEngine | null; label: string }) {
+  const subscribe = useCallback((fn: () => void) => engine?.subscribeTime(fn) ?? (() => {}), [engine]);
+  const { position, duration } = useSyncExternalStore(subscribe, () => engine?.time ?? NO_TIME, () => NO_TIME);
+  const part = duration ? Math.min(1, position / duration) : 0;
+  return (
+    <div className="progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(part * 100)} aria-valuetext={fmtTime(position)}>
+      <i style={{ transform: `translateX(${(part - 1) * 100}%)` }} />
+    </div>
+  );
 }
 
 export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang: Lang; set: SongSet; onMoment: (m: MomentKey) => void; onHome: () => void }) {
@@ -48,8 +68,14 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
   const messageTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const mounted = useRef(false);
   const more = useRef({ seed: set.seed, offset: set.offset });
+  const [won, setWon] = useState<ArtName | null>(null); // the sticker of this set
+  const stops = useRef(0);
   const s = useSyncExternalStore(settings.subscribe, settings.get, settings.server);
   const loved = useSyncExternalStore(hearts.subscribe, hearts.get, hearts.server);
+  // falling asleep and brushing teeth need no toys
+  const toys = activity !== "sleep" && activity !== "teeth";
+  const wanted = useSyncExternalStore(corner.subscribe, corner.get, corner.server);
+  const open: Corner = toys ? wanted : "songs";
 
   const subscribe = useCallback((fn: () => void) => engine?.subscribe(fn) ?? (() => {}), [engine]);
   const snap = useSyncExternalStore(subscribe, () => engine?.snapshot ?? IDLE_SNAPSHOT, () => IDLE_SNAPSHOT);
@@ -63,6 +89,14 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
     setMessage(text);
     clearTimeout(messageTimer.current);
     messageTimer.current = setTimeout(() => setMessage(""), 6000);
+  }, []);
+
+  /** One sticker for each time, however often the button is pressed. */
+  const rewarded = useRef(false);
+  const reward = useCallback(() => {
+    if (rewarded.current) return;
+    rewarded.current = true;
+    setWon(winSticker());
   }, []);
 
   // Next.js keeps this page alive when you navigate away, so forget the destroyed engine:
@@ -93,7 +127,10 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
     if (e.type === "play") {
       notePlayed(e.cue.id);
       setTurn((n) => n + 1);
-    } else if (e.type === "freeze") setTurn((n) => n + 1);
+    } else if (e.type === "freeze") {
+      setTurn((n) => n + 1);
+      if (++stops.current === STOPS_FOR_STICKER) reward();
+    }
     else say(fmt(p.broken, { title: e.cue.title }));
   };
 
@@ -164,12 +201,15 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
   }, [sounding, total]);
   useEffect(() => {
     if (!engine || left === null || !sounding) return;
-    if (left === 0) engine.finish(activity === "sleep" ? 10_000 : 3000);
+    if (left === 0) {
+      engine.finish(activity === "sleep" ? 10_000 : 3000);
+      if (activity !== "sleep") reward();
+    }
     else if (activity === "sleep") {
       const sink = Math.min(SINK_SEC, total / 2);
       engine.setDim(left < sink ? SINK_TO + (1 - SINK_TO) * (left / sink) : 1);
     }
-  }, [engine, left, sounding, total, activity]);
+  }, [engine, left, sounding, total, activity, reward]);
   const setClock = (by: Partial<typeof s>) => {
     settings.set({ ...s, ...by });
     setSpent(0);
@@ -202,6 +242,17 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
       root.dark = root.locked = "false";
     };
   }, [dark, locked]);
+
+  // the first seconds of music show whether the device keeps up with the glass
+  useEffect(() => {
+    if (!sounding) return;
+    let stop = () => {};
+    const id = setTimeout(() => (stop = watchSpeed()), 2500); // not while the second player is loading
+    return () => {
+      clearTimeout(id);
+      stop();
+    };
+  }, [sounding]);
 
   // ---------- keys ----------
 
@@ -258,10 +309,9 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
   }, [engine, nowId]);
 
   const needsTap = snap.status === "blocked" || (!!engine && snap.status === "idle");
-  const progress = started && snap.duration ? Math.min(1, snap.position / snap.duration) : 0;
 
   return (
-    <div className="player" data-index={snap.index} data-status={snap.status} data-activity={activity}>
+    <div className="player" data-index={snap.index} data-status={snap.status} data-activity={activity} data-corner={open}>
       <div className="player-top">
         <LiquidButton className="player-home" aria-label={p.home} disabled={locked} onClick={onHome}>
           <Icon name="house" />
@@ -299,6 +349,7 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
         onClock={setClock}
         freezing={freezing}
         onFreezing={setFreezing}
+        onPotty={won ? null : reward}
       />
 
       <div className="now">
@@ -307,16 +358,19 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
         ) : (
           now && (
             <>
+              {now.place && <p className="now-place">{fmt(p.place, { n: now.place })}</p>}
               <h1 data-now className="display" data-long={now.title.length > 22}>
                 {now.title}
               </h1>
-              <p className="now-artist">{now.artist}</p>
-              <div className="progress" role="progressbar" aria-label={p.position} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} aria-valuetext={fmtTime(snap.position)}>
-                <i style={{ width: `${progress * 100}%` }} />
-              </div>
+              <p className="now-artist">
+                <span>{now.artist}</span>
+                {!!now.views && <span className="now-views">{fmtViews(lang, now.views)}</span>}
+              </p>
+              <Progress engine={engine} label={p.position} />
             </>
           )
         )}
+        {won && <NewSticker dict={dict} art={won} />}
         <p role="status" className="now-note">
           {needsTap ? p.needsTap : message}
         </p>
@@ -331,16 +385,28 @@ export function Player({ dict, lang, set, onMoment, onHome }: { dict: Dict; lang
 
       <section className="queue" aria-label={p.upNext} inert={locked}>
         <header>
-          <h2>{p.upNext}</h2>
+          {toys ? (
+            <LiquidTabs flat className="corner-tabs" label={dict.corner.label} options={CORNERS.map(([value, art]) => ({ value, art, label: dict.corner[value] }))} value={open} onChange={corner.set} />
+          ) : (
+            <h2>{p.upNext}</h2>
+          )}
           <LiquidButton round look="flat" aria-label={dict.search.title} aria-haspopup="dialog" onClick={() => setSearching(true)}>
             <Icon name="magnifying-glass" />
           </LiquidButton>
         </header>
-        <ul className="rows upnext">
+        {open === "band" && <Band dict={dict} />}
+        {/* it stays, or the picture would be gone after a look at the songs */}
+        {toys && (
+          <div hidden={open !== "draw"}>
+            <Drawing dict={dict} />
+          </div>
+        )}
+        <ul className="rows upnext" hidden={open !== "songs"}>
           {upcoming.map((c) => (
             <li key={c.uid}>
               <button type="button" className="row" aria-label={fmt(dict.search.play, { title: c.title })} disabled={!started} onClick={() => engine?.jumpTo(c.uid)}>
-                <Art name={c.moment ? momentOf(c.moment).art : "headphones"} className="row-art" lazy />
+                {c.place && <span className="row-place">{c.place}</span>}
+                <Art name={artOf(c)} className="row-art" lazy />
                 <span className="row-text">
                   <b>{c.title}</b>
                   <span>{c.artist}</span>

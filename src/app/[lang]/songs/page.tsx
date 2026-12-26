@@ -33,7 +33,7 @@ export default async function Songs({ params }: PageProps<"/[lang]/songs">) {
                 <b>{t.momentTitles[m]}</b>
                 <span>{songsFor(lang, m).slice(0, 3).map((s) => s.title).join(", ")}</span>
               </span>
-              <span className="row-time">{fmt(t.count, { n: SONGS.filter((s) => s.moments.includes(m)).length })}</span>
+              <span className="row-time">{fmt(t.count, { n: m === "hits" ? 200 : SONGS.filter((s) => s.moments.includes(m)).length })}</span>
             </Link>
           </li>
         ))}

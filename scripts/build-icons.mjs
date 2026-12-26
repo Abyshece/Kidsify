@@ -5,8 +5,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const fill = ["play", "pause", "skip-forward", "house", "lock-simple", "lock-simple-open", "users", "music-notes", "backspace", "heart"];
-const bold = ["x", "plus", "magnifying-glass", "arrow-counter-clockwise", "prohibit", "check", "caret-right", "heart-straight", "clock"];
+const fill = ["play", "pause", "skip-forward", "house", "lock-simple", "lock-simple-open", "users", "music-notes", "backspace", "heart", "t-shirt"];
+const bold = ["x", "plus", "magnifying-glass", "arrow-counter-clockwise", "prohibit", "check", "caret-right", "heart-straight", "clock", "trash", "check-fat"];
 const root = path.resolve(process.argv[2] ?? "node_modules/@phosphor-icons/core", "assets");
 const read = (name, weight) => {
   const svg = fs.readFileSync(path.join(root, weight, `${name}-${weight}.svg`), "utf8");

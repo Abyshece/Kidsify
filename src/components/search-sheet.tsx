@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Dict } from "@/i18n";
 import { fmt } from "@/i18n/format";
 import { never } from "@/lib/local";
-import { momentOf } from "@/lib/moments";
+import { artOf } from "@/lib/moments";
 import type { Cue } from "@/lib/set-builder";
 import { Art } from "./art";
 import { Sheet } from "./glass/sheet";
@@ -43,7 +43,7 @@ export function SearchSheet({ dict, beside, onClose, onPick }: { dict: Dict; bes
         {songs.map((s) => (
           <li key={s.id}>
             <button type="button" className="row" aria-label={fmt(t.play, { title: s.title })} onClick={() => onPick(s)}>
-              {s.moment && <Art name={momentOf(s.moment).art} className="row-art" />}
+              <Art name={artOf(s)} className="row-art" />
               <span className="row-text">
                 <b>{s.title}</b>
                 <span>{s.artist}</span>

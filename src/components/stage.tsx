@@ -3,15 +3,21 @@
 import type { Dict } from "@/i18n";
 import { fmt } from "@/i18n/format";
 import type { ArtName } from "@/lib/art";
+import { cheer } from "@/lib/cheer";
 import type { Settings } from "@/lib/local";
 import { fmtTime, SLEEP_MINUTES, TEETH_STEPS, TIDY_MINUTES, type Moment, type MomentKey } from "@/lib/moments";
 import type { EngineStatus } from "@/lib/player-engine";
 import { Art } from "./art";
+import { LiquidButton } from "./glass/liquid-button";
 import { LiquidTabs } from "./glass/liquid-tabs";
 import { LiquidToggle } from "./glass/liquid-toggle";
+import { Icon } from "./icon";
 import { Mascot, type Mood } from "./mascot";
 
 const DANCES = ["frog", "elephant", "robot", "penguin", "snail", "rabbit", "monkey", "snake", "unicorn", "crab", "butterfly", "dino", "duck", "bear"] as const satisfies ArtName[];
+
+/** What flies up when somebody tickles the bear. */
+const TICKLES: ArtName[] = ["heart", "note", "sparkles", "star"];
 
 /** What the bear has in its paw. */
 const HOLDS: Partial<Record<MomentKey, ArtName>> = {
@@ -29,7 +35,7 @@ function Clock({ part, children }: { part: number; children: React.ReactNode }) 
   );
 }
 
-export function Stage({ dict, moment, status, turn, left, total, locked, settings, onClock, freezing, onFreezing }: {
+export function Stage({ dict, moment, status, turn, left, total, locked, settings, onClock, freezing, onFreezing, onPotty }: {
   dict: Dict;
   moment: Moment;
   status: EngineStatus;
@@ -41,6 +47,8 @@ export function Stage({ dict, moment, status, turn, left, total, locked, setting
   onClock: (by: Partial<Settings>) => void;
   freezing: boolean;
   onFreezing: (on: boolean) => void;
+  /** null: it was pressed already */
+  onPotty: (() => void) | null;
 }) {
   const t = dict.stage;
   const { activity } = moment;
@@ -57,7 +65,9 @@ export function Stage({ dict, moment, status, turn, left, total, locked, setting
 
   return (
     <div className="stage" data-frozen={frozen} data-side={!!activity && !(over && activity !== "dance")}>
-      <Mascot mood={mood} holds={over && activity ? "trophy" : activity === "dance" ? undefined : HOLDS[moment.key]} />
+      <button type="button" className="bear-tap" aria-label={t.bear} disabled={locked} onClick={() => cheer(TICKLES[Math.floor(Math.random() * TICKLES.length)])}>
+        <Mascot mood={mood} holds={over && activity ? "trophy" : activity === "dance" ? undefined : HOLDS[moment.key]} />
+      </button>
       <div className="stage-side" inert={locked}>
         {activity === "dance" &&
           (frozen ? (
@@ -76,6 +86,12 @@ export function Stage({ dict, moment, status, turn, left, total, locked, setting
               </label>
             </>
           ))}
+        {activity === "potty" && !over && (
+          <LiquidButton look={onPotty ? "tint" : "surface"} className="potty" disabled={!onPotty} onClick={() => onPotty?.()}>
+            {onPotty && <Icon name="check-fat" />}
+            {onPotty ? t.potty : t.pottyDone}
+          </LiquidButton>
+        )}
         {activity === "teeth" && left !== null && !over && (
           <>
             <Clock part={left / total}>

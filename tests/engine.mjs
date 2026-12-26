@@ -303,6 +303,156 @@ const hurry = (page, times) =>
     window.setInterval = (fn, ms, ...a) => real(fn, ms === 1000 ? ms / times : ms, ...a);
   }, times);
 
+scenarios.toys = async (check) => { // ---------- band, drawing board, stickers ----------
+  const { ctx, page, tile, status, b, saved } = await open({ viewport: PHONE, store: { stickers: ["rocket"] } });
+  await page.addInitScript(() => {
+    // counts the sounds, and lets the freeze dance stop much sooner
+    window.__sounds = 0;
+    for (const C of [OscillatorNode, AudioBufferSourceNode]) {
+      const start = C.prototype.start;
+      C.prototype.start = function (...a) {
+        window.__sounds++;
+        return start.apply(this, a);
+      };
+    }
+    const [every, later] = [window.setInterval, window.setTimeout];
+    window.setInterval = (fn, ms, ...a) => every(fn, ms === 200 ? 20 : ms, ...a);
+    window.setTimeout = (fn, ms, ...a) => later(fn, ms > 3400 && ms < 6100 ? ms / 10 : ms, ...a);
+  });
+  await page.reload();
+  await tile("party").click();
+  await status("playing");
+  await page.getByRole("switch", { name: "Freeze dance" }).click();
+  await page.getByRole("radio", { name: "Band" }).click();
+  const instruments = page.locator("[data-instrument]");
+  const quiet = [];
+  for (let i = 0; i < (await instruments.count()); i++) {
+    const was = await page.evaluate(() => window.__sounds);
+    await instruments.nth(i).click();
+    if ((await page.evaluate(() => window.__sounds)) === was) quiet.push(i);
+  }
+  check("eight instruments, and each one sounds", (await instruments.count()) === 8 && !quiet.length, `silent: ${quiet}`);
+  check("the bear dances along", (await page.locator(".mascot-fly").count()) > 0);
+  await page.getByRole("radio", { name: "Draw" }).click();
+  const paper = page.locator(".paper > canvas");
+  const ink = () => paper.evaluate((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.reduce((n, v, i) => n + (i % 4 === 3 && v > 0 ? 1 : 0), 0));
+  const r = await paper.boundingBox();
+  check("paper fits beside the video", r.width > 300 && (await video(page)).ok && r.y + r.height < PHONE.height, `${Math.round(r.y + r.height)}`);
+  await page.mouse.move(r.x + 30, r.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 250, r.y + 120, { steps: 12 });
+  await page.mouse.up();
+  const line = await ink();
+  check("a finger draws", line > 5000, `${line}`);
+  await b("Stamp").first().click();
+  await page.mouse.click(r.x + 80, r.y + 170);
+  await page.waitForFunction((n) => document.querySelector(".paper > canvas").getContext("2d").getImageData(0, 0, 960, 640).data.filter((v, i) => i % 4 === 3 && v > 0).length > n, line);
+  check("stickers are stamps", true);
+  await page.getByRole("radio", { name: "Songs" }).click();
+  await page.getByRole("radio", { name: "Draw" }).click();
+  check("the picture stays while the songs are open", (await ink()) > line);
+  await b("New sheet").click();
+  check("and a new sheet is empty", (await ink()) === 0);
+  await page.locator(".new-sticker").waitFor({ timeout: 30000 });
+  await page.waitForTimeout(2000);
+  check("five stops bring one sticker", (await saved("stickers")).length === 2, JSON.stringify(await saved("stickers")));
+  await b("Back").click();
+  await tile("potty").click();
+  await status("playing");
+  check("the drawing board is still chosen", await page.getByRole("radio", { name: "Draw" }).isChecked());
+  await b("Done!").click();
+  check("the potty brings a sticker, once", (await saved("stickers")).length === 3 && (await b("Well done!").isDisabled()));
+  await b("Back").click();
+  await b("My stickers: 3").click();
+  check("the book shows them", (await page.locator(".stickers > li").count()) === 36 && (await page.locator(".stickers button").count()) === 3);
+  await b("Close").click();
+  await tile("sleep").click();
+  await status("playing");
+  check("no toys at bedtime", (await page.locator(".corner-tabs, .paper").count()) === 0 && (await page.locator(".upnext li").first().isVisible()));
+  return ctx;
+};
+
+scenarios.bear = async (check) => { // ---------- dress the bear ----------
+  const { ctx, page, tile, status, b, saved } = await open({ viewport: PHONE });
+  await b("Dress the bear").click();
+  await b("Crown").click();
+  await b("Sunglasses").click();
+  await b("Mint").click();
+  await b("Top hat").click();
+  await b("Close").click();
+  const wear = await saved("outfit");
+  check("one hat, glasses, a colour", wear.hat === "tophat" && wear.specs === "sunglasses" && wear.fur === "mint", JSON.stringify(wear));
+  await page.reload();
+  await tile("party").click();
+  await status("playing");
+  check("it wears them in the player too", (await page.locator(".stage .bear-hat, .stage .bear-specs").count()) === 2);
+  await b("Tickle the bear").click();
+  check("a tap makes it jump", (await page.locator(".mascot-fly").count()) === 1);
+  await b("Back").click();
+  await b("Dress the bear").click();
+  await b("Top hat").click();
+  check("the same tap takes the hat off", (await saved("outfit")).hat === null);
+  return ctx;
+};
+
+scenarios.hits = async (check) => { // ---------- the most watched songs ----------
+  const { ctx, page, status, title, b, list } = await open();
+  const views = new Map(songs.filter((s) => s.lang === "en").map((s) => [s.id, s.views ?? 0]));
+  const ask = async (moment, langs, more = {}) => (await (await page.request.post(`${BASE}/api/set`, { data: { wish: { moment, langs, age: "kita" }, ...more } })).json()).cues;
+  const top = await ask("hits", ["en"]);
+  check("the hit parade is in the real order", top.length > 8 && top.every((c, i) => !i || views.get(c.id) <= views.get(top[i - 1].id)) && top[0].place === 1, top.slice(0, 3).map((c) => c.title).join(", "));
+  const strip = await page.locator(".hit-title").allTextContents();
+  check("ten of them are on the start screen", strip.length === 10 && strip[0] === top[0].title);
+  await page.locator(".hit").nth(2).click();
+  await status("playing");
+  check("a tap starts with that one", (await title()) === strip[2] && (await page.getByText("Number 3", { exact: true }).isVisible()));
+  check("and number one follows", (await list())[0] === strip[0], (await list())[0]);
+  await b("Back").click();
+  const slack = 10; // a little chance and variety are allowed, but not a song hardly anybody knows
+  const low = [];
+  for (const lang of ["de", "en"])
+    for (const m of ["party", "eat", "animals", "move", "learn", "movie", "wheels"]) {
+      const own = songs.filter((s) => s.lang === lang && s.moments[0] === m && s.age[0] <= 5 && s.age[1] >= 3).sort((a, b) => b.pop - a.pop);
+      const [first] = await ask(m, [lang]);
+      if (songs.find((s) => s.id === first.id).pop < own[0].pop - slack) low.push(`${lang} ${m}: ${first.title}`);
+    }
+  check("every category starts with one of its most watched songs", !low.length, low.join(" | "));
+  await page.goto(`${BASE}/en/songs/hits`);
+  const lists = await page.locator(".song-list").evaluateAll((all) => all.map((l) => l.querySelectorAll("li").length));
+  check("the list has 100 songs in each language and names its sources", lists.join() === "100,100" && (await page.getByRole("link", { name: "Return YouTube Dislike" }).isVisible()), lists.join());
+  return ctx;
+};
+
+scenarios.smooth = async (check) => { // ---------- speed ----------
+  const { ctx, page, tile, status } = await open({ viewport: PHONE });
+  await tile("party").click();
+  await status("playing");
+  await page.waitForTimeout(3500);
+  const work = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const seen = [];
+        const watch = new MutationObserver((all) => seen.push(...all.map((m) => m.target.className?.baseVal ?? m.target.className)));
+        watch.observe(document.querySelector(".player"), { subtree: true, childList: true, attributes: true, characterData: true });
+        setTimeout(() => done(seen.filter((c) => c !== "progress" && c !== "")), 2000);
+      }),
+  );
+  check("while a song plays only the progress bar changes", !work.length, [...new Set(work)].join());
+  const glass = () => page.locator(".dock-play").evaluate((e) => getComputedStyle(e).backdropFilter);
+  check("a fast device keeps the glass", (await glass()) !== "none");
+  await page.addInitScript(() => {
+    // a slow device: 20 pictures a second
+    window.requestAnimationFrame = (fn) => setTimeout(() => fn(performance.now()), 50);
+    window.cancelAnimationFrame = clearTimeout;
+  });
+  await page.reload();
+  await tile("party").click();
+  await status("playing");
+  await page.waitForSelector("html[data-lite=true]", { timeout: 9000 });
+  check("a slow one gets simple glass", (await glass()) === "none");
+  return ctx;
+};
+
 scenarios.sleep = async (check) => { // ---------- falling asleep ----------
   const o = await open();
   const { ctx, page, tile, status, loud, b } = o;
@@ -352,6 +502,7 @@ scenarios.clocks = async (check) => { // ---------- brushing teeth, tidying up -
   check("three steps of brushing", steps.size === 3, [...steps].join(" | "));
   await status("ended", 15000);
   check("two minutes, then praise", await page.getByText("Sparkling clean!").isVisible());
+  check("and a sticker", await page.getByText("New sticker!").isVisible());
   check("and pictures for what comes next", (await page.locator(".after .moment").count()) === 3);
   await page.locator(".after .moment").first().click();
   await status("playing");
@@ -505,7 +656,7 @@ scenarios.iphone = async (check) => { // ---------- iPhone: one player, no volum
 
 scenarios.links = async (check) => { // ---------- song lists and links ----------
   const { ctx, page, status, title, b, pass } = await open({ path: "/de/songs", ready: false });
-  check("a list for every moment", (await page.locator(".rows > li").count()) === 24);
+  check("a list for every moment", (await page.locator(".rows > li").count()) === 25);
   await page.getByRole("link", { name: /Einschlaflieder/ }).click();
   await page.waitForURL("**/de/songs/sleep");
   const rows = await page.locator(".song-list li").count();
@@ -549,6 +700,21 @@ scenarios.screens = async (check) => { // ---------- every size ----------
         const cut = await page.evaluate(() => [...document.querySelectorAll(".dock button, .player-top button, .stage-side > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > innerWidth + 1); }).length);
         check(`${name}, ${m}: video free, nothing cut off`, v.ok && over <= 0 && home <= 0 && !cut, JSON.stringify({ ...v, over, home, cut }));
         await b("Zurück").click();
+      }
+      await tile("party").click();
+      await status("playing");
+      for (const [toy, box] of [["Band", ".band"], ["Malen", ".drawing"]]) {
+        await page.getByRole("radio", { name: toy }).click();
+        await page.waitForTimeout(300);
+        // how much of the video is left when the page is scrolled so far that no button lies on the toy
+        const seen = await page.evaluate((box) => {
+          const r = document.querySelector(box).getBoundingClientRect();
+          const d = document.querySelector(".dock-play").getBoundingClientRect();
+          const v = document.querySelector(".tiles").getBoundingClientRect();
+          const scroll = Math.max(0, r.bottom - (r.left < d.right && r.right > d.left ? d.top : innerHeight));
+          return (Math.min(v.bottom - scroll, innerHeight) - Math.max(0, v.top - scroll)) / v.height;
+        }, box);
+        check(`${name}, ${toy}: the video stays in sight`, seen >= 0.6 && (await wide()) <= 0, `${Math.round(seen * 100)} %, ${await wide()}`);
       }
       await ctx.close();
     }),

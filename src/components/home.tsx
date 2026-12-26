@@ -3,13 +3,13 @@
 import { useState, useSyncExternalStore } from "react";
 import type { Dict } from "@/i18n";
 import { hearts } from "@/lib/local";
-import { inSeason, momentAt, momentOf, MOMENTS, SECTIONS, type Moment, type MomentKey } from "@/lib/moments";
-import type { Cue } from "@/lib/set-builder";
+import { inSeason, momentAt, momentOf, MOMENTS, SECTIONS, type Lang, type Moment, type MomentKey } from "@/lib/moments";
 import { Art } from "./art";
 import { LiquidButton } from "./glass/liquid-button";
+import { HitStrip, type Hit } from "./hit-strip";
 import { Icon } from "./icon";
-import { Mascot } from "./mascot";
 import { SearchSheet } from "./search-sheet";
+import { DressableBear, Wardrobe } from "./wardrobe";
 
 /** The time in steps of five minutes; null while the page comes from the server. */
 const STEP = 5 * 60_000;
@@ -26,9 +26,9 @@ export function useNow() {
 }
 
 /** One moment, as a big picture. Children who can't read find it by shape and place. */
-export function MomentTile({ dict, moment, busy, onPlay }: { dict: Dict; moment: Moment; busy?: boolean; onPlay: (m: MomentKey) => void }) {
+export function MomentTile({ dict, moment, busy, onTouch, onPlay }: { dict: Dict; moment: Moment; busy?: boolean; onTouch?: (m: MomentKey) => void; onPlay: (m: MomentKey) => void }) {
   return (
-    <button type="button" className="moment" data-moment={moment.key} data-busy={busy} style={{ "--c": moment.color } as React.CSSProperties} onClick={() => onPlay(moment.key)}>
+    <button type="button" className="moment" data-moment={moment.key} data-busy={busy} style={{ "--c": moment.color } as React.CSSProperties} onPointerDown={(e) => !e.button && onTouch?.(moment.key)} onClick={() => onPlay(moment.key)}>
       <span>
         <Art name={moment.art} />
       </span>
@@ -37,17 +37,21 @@ export function MomentTile({ dict, moment, busy, onPlay }: { dict: Dict; moment:
   );
 }
 
-export function Home({ dict, about, busy, error, onPlay }: {
+export function Home({ dict, lang, hits, about, busy, error, onTouch, onPlay }: {
   dict: Dict;
+  lang: Lang;
+  hits: Record<Lang, Hit[]>;
   about: string;
   busy: MomentKey | null;
   error: boolean;
-  onPlay: (m: MomentKey, song?: Cue) => void;
+  /** a finger has landed on a picture */
+  onTouch: (m: MomentKey) => void;
+  onPlay: (m: MomentKey, song?: string) => void;
 }) {
   const t = dict.home;
   const now = useNow();
   const loved = useSyncExternalStore(hearts.subscribe, hearts.get, hearts.server);
-  const [sheet, setSheet] = useState<"search" | "noHearts" | null>(null);
+  const [sheet, setSheet] = useState<"search" | "noHearts" | "wardrobe" | null>(null);
 
   const hour = now?.getHours() ?? 12;
   const suggested = now ? momentAt(now) : "classics";
@@ -63,13 +67,13 @@ export function Home({ dict, about, busy, error, onPlay }: {
   return (
     <div className="home">
       <div className="hero">
-        <Mascot mood={suggested === "sleep" ? "sleep" : "happy"} className="hero-bear" />
+        <DressableBear dict={dict} mood={suggested === "sleep" ? "sleep" : "happy"} onOpen={() => setSheet("wardrobe")} />
         <div className="hero-talk">
           <p className="hero-hello">{hello}</p>
           <h1 className="display">{t.question}</h1>
         </div>
         <div className="hero-buttons">
-          <LiquidButton look="tint" className="hero-go" onClick={() => pick(suggested)}>
+          <LiquidButton look="tint" className="hero-go" onPointerDown={() => onTouch(suggested)} onClick={() => pick(suggested)}>
             <Art name={momentOf(suggested).art} />
             {dict.moments[suggested]}
           </LiquidButton>
@@ -85,7 +89,9 @@ export function Home({ dict, about, busy, error, onPlay }: {
         {error ? t.error : sheet === "noHearts" ? t.noHearts : ""}
       </p>
 
-      {SECTIONS.map((s) => (
+      {SECTIONS.map((s) => s.key === "top" ? (
+        <HitStrip key={s.key} dict={dict} lang={lang} hits={hits} busy={busy === "hits"} onPlay={(song) => onPlay("hits", song)} />
+      ) : (
         <section key={s.key} className="moments">
           <header>
             <h2>{t.sections[s.key]}</h2>
@@ -98,20 +104,21 @@ export function Home({ dict, about, busy, error, onPlay }: {
           </header>
           <div className="moments-grid">
             {(now && s.key === "feast" ? [...s.moments].sort((a, b) => Number(inSeason(b, now)) - Number(inSeason(a, now))) : s.moments).map((m) => (
-              <MomentTile key={m.key} dict={dict} moment={m} busy={busy === m.key} onPlay={pick} />
+              <MomentTile key={m.key} dict={dict} moment={m} busy={busy === m.key} onTouch={onTouch} onPlay={pick} />
             ))}
           </div>
         </section>
       ))}
       <p className="home-about">{about}</p>
 
+      {sheet === "wardrobe" && <Wardrobe dict={dict} onClose={() => setSheet(null)} />}
       {sheet === "search" && (
         <SearchSheet
           dict={dict}
           onClose={() => setSheet(null)}
           onPick={(c) => {
             setSheet(null);
-            onPlay(c.moment ?? "surprise", c);
+            onPlay(c.moment ?? "surprise", c.id);
           }}
         />
       )}

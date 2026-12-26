@@ -2,6 +2,7 @@
 // what a request for songs needs: moment, languages, age group and the songs to leave out.
 
 import type { AgeKey, Lang } from "./moments";
+import type { ArtName } from "./art";
 import type { Cue } from "./set-builder";
 
 /** A value in localStorage that components can follow with useSyncExternalStore. */
@@ -60,10 +61,10 @@ export const change = (by: Partial<Settings>) => settings.set({ ...settings.get(
 export const hearts = stored<Cue[]>("hearts", [], list<Cue>);
 const MAX_HEARTS = 200;
 export const isHeart = (id: string) => hearts.get().some((c) => c.id === id);
-export function toggleHeart({ id, title, artist, lang, moment, stops, youtube }: Cue) {
+export function toggleHeart({ id, title, artist, lang, moment, art, stops, youtube }: Cue) {
   const rest = hearts.get().filter((c) => c.id !== id);
   const on = rest.length === hearts.get().length;
-  hearts.set(on ? [{ id, title, artist, lang, moment, stops, youtube }, ...rest].slice(0, MAX_HEARTS) : rest);
+  hearts.set(on ? [{ id, title, artist, lang, moment, art, stops, youtube }, ...rest].slice(0, MAX_HEARTS) : rest);
   return on;
 }
 
@@ -75,6 +76,21 @@ export function ban({ id, title, artist }: Banned) {
   hearts.set(hearts.get().filter((c) => c.id !== id));
 }
 export const unban = (id: string) => never.set(never.get().filter((b) => b.id !== id));
+
+/** Stickers in the order they were won. */
+export const stickers = stored<ArtName[]>("stickers", [], list<ArtName>);
+
+/** What the bear wears. */
+export const FURS = ["honey", "choco", "snow", "rose", "lilac", "sky", "mint"] as const;
+export const HATS = ["crown", "tophat", "cap", "bow", "strawhat", "gradcap"] as const satisfies ArtName[];
+export const SPECS = ["sunglasses", "glasses"] as const satisfies ArtName[];
+export type Outfit = { fur: (typeof FURS)[number]; hat: (typeof HATS)[number] | null; specs: (typeof SPECS)[number] | null };
+const BARE: Outfit = { fur: "honey", hat: null, specs: null };
+export const outfit = stored<Outfit>("outfit", BARE, (x) => ({ ...BARE, ...(x as Partial<Outfit>) }));
+
+/** What is open beside the music. */
+export type Corner = "songs" | "band" | "draw";
+export const corner = stored<Corner>("corner", "songs", (x) => (x === "band" || x === "draw" ? x : "songs"));
 
 /** What played lately, the newest last, so that tomorrow's songs aren't today's again. */
 export const recent = stored<string[]>("recent", [], list<string>);

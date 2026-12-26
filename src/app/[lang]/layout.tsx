@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LangSwitch } from "@/components/lang-switch";
 import { Parents } from "@/components/parents";
+import { StickerButton } from "@/components/sticker-book";
 import { Wallpaper } from "@/components/wallpaper";
 import { getDictionary, isLang } from "@/i18n";
 import { BRAND } from "@/lib/brand";
@@ -41,13 +42,16 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
     <html lang={lang} className={rounded.variable}>
       <body className="min-h-dvh">
         <Wallpaper />
-        <div className="mx-auto flex min-h-dvh max-w-[80rem] flex-col px-4 sm:px-6">
+        <div className="page mx-auto flex min-h-dvh max-w-[80rem] flex-col px-4 sm:px-6">
           <header className="site-head">
             {/* a full page load on purpose: it always brings you back to a fresh start */}
             <a href={`/${lang}`} className="brand">
               {BRAND.name}
             </a>
-            <Parents dict={dict} lang={lang} />
+            <div className="head-buttons">
+              <StickerButton dict={dict} />
+              <Parents dict={dict} lang={lang} />
+            </div>
           </header>
           <main className="flex-1">{children}</main>
           <footer className="site-foot">
