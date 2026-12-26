@@ -19,7 +19,7 @@ const ownStops = songs.filter((s) => s.moments[0] === "freeze").map((s) => s.tit
 const scenarios = {};
 const browser = await chromium.launch();
 
-async function open({ path = "/en", ua, viewport = { width: 1280, height: 860 }, settings = {}, store = {}, needTap, len, ready = true } = {}) {
+async function open({ path = "/en", ua, viewport = { width: 1280, height: 860 }, settings = {}, store = {}, needTap, refuse, slow, len, ready = true } = {}) {
   const ctx = await browser.newContext({ viewport, locale: "en-GB", ...(ua ? { userAgent: ua } : {}) });
   const page = await ctx.newPage();
   page.setDefaultTimeout(12000);
@@ -28,14 +28,14 @@ async function open({ path = "/en", ua, viewport = { width: 1280, height: 860 },
   page.on("pageerror", (e) => page.errors.push(e.message));
   page.on("request", (r) => page.requests.push(r.url()));
   await page.addInitScript(
-    ([s, more, needTap, len]) => {
-      Object.assign(window, { __needTap: needTap, __len: len });
+    ([s, more, needTap, len, refuse, slow]) => {
+      Object.assign(window, { __needTap: needTap, __len: len, __refuse: refuse, __slow: slow });
       if (sessionStorage.seen) return; // only before the first page
       sessionStorage.seen = "1";
       if (s) localStorage.setItem("kidsify.settings", JSON.stringify(s));
       for (const [k, v] of Object.entries(more)) localStorage.setItem(`kidsify.${k}`, JSON.stringify(v));
     },
-    [ready ? { ...SETTINGS, ...settings } : null, store, needTap, len],
+    [ready ? { ...SETTINGS, ...settings } : null, store, needTap, len, refuse, slow],
   );
   await page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: stub }));
   await page.goto(BASE + path);
@@ -193,6 +193,36 @@ scenarios.trouble = async (check) => { // ---------- when YouTube makes trouble 
   await blocked.status("playing");
   check("and then it plays", true);
   await blocked.ctx.close();
+
+  // YouTube often says no to a video at first and plays it when asked again
+  const refused = await open({ refuse: 3 });
+  await refused.tile("animals").click();
+  await refused.page.waitForSelector("[data-now]");
+  const planned = await refused.title();
+  await refused.status("playing", 15000);
+  check("the first song is asked for again, not skipped", (await refused.index()) === 0 && (await refused.title()) === planned);
+  await refused.until(1, 60000);
+  check("and so is the next one", (await refused.index()) === 1);
+  await refused.ctx.close();
+
+  // impatient fingers: every tap counts, also while a song is still loading
+  const quick = await open();
+  await quick.tile("animals").click();
+  await quick.status("playing");
+  for (let i = 0; i < 3; i++) await quick.page.keyboard.press("ArrowRight");
+  await quick.until(3, 6000);
+  await quick.status("playing");
+  check("three quick taps skip three songs", (await quick.index()) === 3, String(await quick.index()));
+  await quick.ctx.close();
+
+  // slow internet or an ad: nothing plays for a long time, and nobody says why
+  const slow = await open({ slow: 11000 });
+  await slow.tile("animals").click();
+  await slow.page.waitForSelector("[data-now]");
+  const wanted = await slow.title();
+  await slow.status("playing", 20000);
+  check("a slow first song is waited for", (await slow.index()) === 0 && (await slow.title()) === wanted);
+  await slow.ctx.close();
 
   const gone = await open();
   await gone.page.route("**/api/set", (r) => r.fulfill({ status: 500, body: "{}" }));
@@ -489,6 +519,7 @@ scenarios.links = async (check) => { // ---------- song lists and links --------
   check("a tap on a song plays it", (await title()) === name, `${await title()} / ${name}`);
   check("in the night look", (await page.locator("html").getAttribute("data-night")) === "true");
   await page.goto(`${BASE}/de/datenschutz`);
+  check("the privacy page links to the terms and policies it must", (await page.locator('a[href="https://www.youtube.com/t/terms"]').count()) === 1 && (await page.locator('a[href="https://policies.google.com/privacy"]').count()) === 1);
   await b("YouTube-Einwilligung widerrufen").click();
   await page.goto(`${BASE}/de`);
   await page.locator(".moments [data-moment=party]").click();

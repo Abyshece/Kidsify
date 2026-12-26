@@ -30,6 +30,7 @@ type YTPlayer = {
   getCurrentTime(): number;
   getDuration(): number;
   getVideoData?(): { video_id?: string };
+  getPlayerState?(): number;
   destroy(): void;
 };
 type YTNamespace = {
@@ -86,6 +87,7 @@ export function isIOS() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+const UNSTARTED = -1; // also while an ad runs
 const PLAYING = 1;
 const PAUSED = 2;
 const ENDED = 0;
@@ -95,8 +97,15 @@ const QUICK_FADE_MS = 500;
 const FADE_STEP_MS = 40;
 const TICK_MS = 200;
 const LOAD_TIMEOUT_MS = 20000; // in the background, while another song plays
-const SILENT_TIMEOUT_MS = 8000; // nothing is playing: give up on a video sooner
-const STALL_MS = 5000; // live video stuck buffering for this long: move on
+const SILENT_TIMEOUT_MS = 8000; // nothing is playing: ask for a tap, the browser may be waiting for one
+const PATIENCE_MS = 30000; // then keep waiting, it may be an ad or slow internet
+const STALL_MS = 10000; // live video stuck buffering for this long: move on
+const AD_MS = 60000; // the same while YouTube shows an ad
+// YouTube refuses about every second request (error 150), by chance, and plays the same video when asked again
+const REFUSALS = 8;
+const ASK_AGAIN_MS = 250; // a little longer after every refusal
+const GONE = [2, 100]; // wrong address, removed or private: no use in asking again
+const SECOND_DECK_MS = 1500; // the second player waits until the first song is running
 const END_FADE_MS = 3000;
 const ASK_FOR_MORE_AT = 6; // songs left in the queue
 const LONG_SEC = 7 * 60; // longer videos fade out early, unless the set may run on (sleep)
@@ -120,6 +129,8 @@ type Deck = {
   uid: number; // which song it holds, 0 = none
   src: number; // which of the cue's youtube ids is loaded
   retried: boolean;
+  refused: number; // how often YouTube said no to this song
+  waited: boolean; // a tap was asked for already
   goLive: boolean; // start audibly as soon as it plays (hard cut / first song)
   loadTimer?: ReturnType<typeof setTimeout>;
 };
@@ -190,32 +201,49 @@ export class PlayerEngine {
   private danced = 0; // ms of dancing since the last stop
   private danceFor = between(DANCE_SEC) * 1000;
   private thaw?: ReturnType<typeof setTimeout>;
+  private spare: HTMLElement | null = null; // where the second player will go
 
   private constructor(private opts: Options) {}
 
   static async create(elA: HTMLElement, elB: HTMLElement | null, opts: Options) {
-    const YT = await loadYouTubeApi();
+    await loadYouTubeApi();
     const engine = new PlayerEngine(opts);
-    const make = (id: DeckId, el: HTMLElement) =>
-      new Promise<void>((resolve) => {
-        const deck: Deck = { id, player: null as unknown as YTPlayer, state: "empty", uid: 0, src: 0, retried: false, goLive: false };
-        deck.player = new YT.Player(el, {
-          width: "100%",
-          height: "100%",
-          host: "https://www.youtube-nocookie.com",
-          playerVars: { ...PLAYER_VARS, origin: window.location.origin },
-          events: {
-            onReady: () => resolve(),
-            onStateChange: (e) => engine.onState(deck, e.data),
-            onError: () => engine.onError(deck),
-            onAutoplayBlocked: () => engine.onBlocked(deck),
-          },
-        });
-        engine.decks[id] = deck;
-      });
-    await Promise.all([make("A", elA), ...(!opts.single && elB ? [make("B", elB)] : [])]);
+    engine.spare = opts.single ? null : elB;
+    await engine.addDeck("A", elA);
     document.addEventListener("visibilitychange", engine.onVisibility);
     return engine;
+  }
+
+  private addDeck(id: DeckId, el: HTMLElement) {
+    return new Promise<void>((resolve) => {
+      const deck: Deck = { id, player: null as unknown as YTPlayer, state: "empty", uid: 0, src: 0, retried: false, refused: 0, waited: false, goLive: false };
+      deck.player = new window.YT!.Player(el, {
+        width: "100%",
+        height: "100%",
+        host: "https://www.youtube-nocookie.com",
+        playerVars: { ...PLAYER_VARS, origin: window.location.origin },
+        events: {
+          onReady: () => {
+            if (this.destroyed) return deck.player.destroy();
+            this.decks[id] = deck;
+            resolve();
+          },
+          onStateChange: (e) => this.onState(deck, e.data),
+          onError: (e) => this.onError(deck, e.data),
+          onAutoplayBlocked: () => this.onBlocked(deck),
+        },
+      });
+    });
+  }
+
+  /** The second player, for blending from song to song. It comes later, so that the first song starts sooner. */
+  private addSecondDeck() {
+    const el = this.spare;
+    if (!el) return;
+    this.spare = null;
+    setTimeout(() => {
+      if (!this.destroyed) void this.addDeck("B", el).then(() => !this.destroyed && this.preloadNext());
+    }, SECOND_DECK_MS);
   }
 
   // ---------- public API ----------
@@ -312,7 +340,11 @@ export class PlayerEngine {
 
   skip() {
     this.wake();
-    this.next(QUICK_FADE_MS);
+    // a second tap while a song is still on its way means the one after that
+    const coming = this.pending?.uid ?? Object.values(this.decks).find((d) => d.state === "loading" && d.goLive)?.uid;
+    if (!coming) return this.next(QUICK_FADE_MS);
+    const n = this.nextPlayable(coming);
+    if (n) this.jumpTo(n);
   }
 
   /** The same song once more, from the start. */
@@ -329,7 +361,7 @@ export class PlayerEngine {
     if (this.indexOf(uid) < 0) return;
     this.wake();
     this.finishFadeNow();
-    if (this.opts.single || !this.live) {
+    if (this.opts.single || !this.live || !this.decks.B) {
       this.load(this.decks.A!, uid, true);
       return;
     }
@@ -424,6 +456,8 @@ export class PlayerEngine {
     deck.uid = uid;
     deck.src = 0;
     deck.retried = false;
+    deck.refused = 0;
+    deck.waited = false;
     deck.goLive = goLive;
     deck.state = "loading";
     if (goLive) this.setStatus("loading");
@@ -459,7 +493,11 @@ export class PlayerEngine {
   private onLoadTimeout(deck: Deck) {
     if (deck.state !== "loading") return;
     if (!navigator.onLine) return this.loadSource(deck); // no network: wait, don't burn through the queue
-    if (!deck.retried && !deck.goLive) {
+    if (deck.goLive && !deck.waited) {
+      deck.waited = true;
+      this.setStatus("blocked");
+      deck.loadTimer = setTimeout(() => this.onLoadTimeout(deck), PATIENCE_MS);
+    } else if (!deck.retried && !deck.goLive) {
       deck.retried = true;
       this.loadSource(deck);
     } else {
@@ -469,17 +507,27 @@ export class PlayerEngine {
     }
   }
 
-  private onError(deck: Deck) {
+  private onError(deck: Deck, code: number) {
     if (this.destroyed) return;
     if (deck.state === "live") {
       // a live video broke mid-song: move on
       this.next(0);
       return;
     }
+    if (deck.state !== "loading") return;
     clearTimeout(deck.loadTimer);
-    deck.src++; // 2, 5, 100, 101, 150: this video won't play here; try the next source
     deck.retried = false;
-    this.loadSource(deck);
+    const sources = this.cueOf(deck.uid)?.youtube.length ?? 0;
+    if (GONE.includes(code) || deck.refused >= REFUSALS) {
+      deck.src++; // this video won't play here; try the next source
+      return this.loadSource(deck);
+    }
+    deck.refused++;
+    deck.loadTimer = setTimeout(() => {
+      if (deck.state !== "loading") return;
+      deck.src = (deck.src + 1) % Math.max(1, sources);
+      this.loadSource(deck);
+    }, ASK_AGAIN_MS * (1 + deck.refused / 5));
   }
 
   private unavailable(deck: Deck) {
@@ -544,11 +592,12 @@ export class PlayerEngine {
     this.uid = deck.uid;
     this.setStatus("playing");
     this.opts.onEvent({ type: "play", cue: this.cueOf(this.uid)! });
+    this.addSecondDeck();
     this.preloadNext();
   }
 
   private preloadNext() {
-    if (this.opts.single || !this.live) return;
+    if (this.opts.single || this.liveDeck()?.state !== "live") return;
     const idle = this.idleDeck();
     // busy with a switch already; this runs again once it is done
     if (!idle || this.fadeTimer || this.pending || idle.goLive) return;
@@ -563,7 +612,7 @@ export class PlayerEngine {
     this.finishFadeNow();
     const n = this.nextPlayable(this.uid);
     if (!n) return this.endSet();
-    if (this.opts.single) {
+    if (this.opts.single || !this.live || !this.decks.B) {
       this.load(this.decks.A!, n, true);
       return;
     }
@@ -674,7 +723,7 @@ export class PlayerEngine {
         this.lastMoved = now;
       }
       if (dur > 0 && pos >= end - lead) this.next(this.opts.single ? 0 : FADE_MS);
-      else if (navigator.onLine && now - this.lastMoved > STALL_MS) {
+      else if (navigator.onLine && now - this.lastMoved > (live.player.getPlayerState?.() === UNSTARTED ? AD_MS : STALL_MS)) {
         this.lastMoved = now;
         this.next(this.opts.single ? 0 : QUICK_FADE_MS); // stuck buffering
       }

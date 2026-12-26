@@ -5,7 +5,7 @@
 /** A YouTube player for tests: same API, no network, 5x faster. Put it in place of the real script. */
 export const stub = `(() => {
   const SPEED = 5;
-  window.__bad = new Set(); window.__hang = new Set(); window.__decks = []; window.__blockAll = !!window.__startBlocked;
+  window.__bad = new Set(); window.__hang = new Set(); window.__decks = []; window.__blockAll = !!window.__startBlocked; window.__asked = {};
   class Player {
     constructor(el, o) {
       this.o = o; this.vol = 100; this.m = false; this.st = -1; this.t = 0; this.at = 0; this.id = null;
@@ -18,14 +18,16 @@ export const stub = `(() => {
       if (window.__onLoad) window.__onLoad(this.el, videoId);
       if (window.__hang.has(videoId)) return;
       if (window.__needTap && !this.m) { this.lt = setTimeout(() => { this.st = -1; this.o.events.onAutoplayBlocked(); }, 100); return; }
-      this.lt = setTimeout(() => { if (window.__blockAll || window.__bad.has(videoId)) { this.st = -1; return this.o.events.onError({ data: 150 }); } this.set(1); }, 150);
+      // like the real one: says no the first times it is asked for a video, then plays it
+      const nr = (window.__asked[videoId] = (window.__asked[videoId] ?? 0) + 1);
+      this.lt = setTimeout(() => { if (nr <= (window.__refuse ?? 0) || window.__blockAll || window.__bad.has(videoId)) { this.st = -1; return this.o.events.onError({ data: 150 }); } this.set(1); }, window.__slow ?? 150);
     }
     getVideoData() { return { video_id: this.id }; }
     playVideo() { if (this.id && this.st !== 1) this.set(1); }
     pauseVideo() { if (this.st === 1 || this.st === 3) this.set(2); }
     seekTo(s) { this.t = s; this.at = performance.now(); }
     mute() { this.m = true; } unMute() { this.m = false; } isMuted() { return this.m; }
-    setVolume(v) { this.vol = v; } getVolume() { return this.vol; }
+    setVolume(v) { this.vol = v; } getVolume() { return this.vol; } getPlayerState() { return this.st; }
     stall() { this.t = this.getCurrentTime(); this.st = 3; clearTimeout(this.lt); }
     getCurrentTime() { return this.st === 1 ? this.t + ((performance.now() - this.at) / 1000) * SPEED : this.t; }
     getDuration() { return this.id && this.st !== 3 ? window.__len ?? 100 : 0; }
